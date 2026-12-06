@@ -174,7 +174,7 @@ export default function WalletBonusCampaigns() {
                   <DialogContent
                     dir="rtl"
                     showCloseButton={false}
-                    className="w-[calc(100%-2rem)] max-w-sm text-start"
+                    className="inset-0 m-auto h-fit max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-sm translate-x-0 translate-y-0 overscroll-contain p-4 text-start sm:p-6"
                   >
                     <div className="flex items-center gap-3">
                       <span className="rounded-lg bg-error-500/15 p-2 text-error-400">

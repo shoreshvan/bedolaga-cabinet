@@ -32,12 +32,20 @@ const fresh = () => ({
 });
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const display = (value: string) => new Date(value).toLocaleString('fa-IR');
+const localInput = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 const input = 'mt-1 block w-full rounded-lg border border-dark-600 bg-dark-800 p-2';
 const action = 'rounded-lg bg-accent-500 px-4 py-2 text-on-accent disabled:opacity-50';
 
 export default function WalletBonusCampaigns() {
   const cache = useQueryClient();
   const canCreate = usePermissionStore((s) => s.hasPermission('campaigns:create'));
+  const canEdit = usePermissionStore((s) => s.hasPermission('campaigns:edit'));
+  const canDelete = usePermissionStore((s) => s.hasPermission('campaigns:delete'));
+  const [editing, setEditing] = useState<Campaign | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(fresh);
   const [error, setError] = useState('');
@@ -48,17 +56,30 @@ export default function WalletBonusCampaigns() {
   });
   const create = useMutation({
     mutationFn: () =>
-      api.post(url, {
-        name: form.name.trim(),
-        starts_at: form.start ? new Date(form.start).toISOString() : null,
-        ends_at: new Date(form.end).toISOString(),
-        minimum_toman: Number(form.minimum),
-        percent: Number(form.percent),
-        gateways: form.selected,
+      api.request({
+        method: editing ? 'PUT' : 'POST',
+        url: editing ? url + '/' + editing.id : url,
+        data: {
+          name: form.name.trim(),
+          starts_at:
+            editing && form.start === localInput(editing.starts_at)
+              ? editing.starts_at
+              : form.start
+                ? new Date(form.start).toISOString()
+                : null,
+          ends_at:
+            editing && form.end === localInput(editing.ends_at)
+              ? editing.ends_at
+              : new Date(form.end).toISOString(),
+          minimum_toman: Number(form.minimum),
+          percent: Number(form.percent),
+          gateways: form.selected,
+        },
       }),
     onSuccess: () => {
       setStep(0);
       setForm(fresh());
+      setEditing(null);
       setSaved(true);
       void cache.invalidateQueries({ queryKey: ['wallet-bonus-campaigns'] });
     },
@@ -68,6 +89,13 @@ export default function WalletBonusCampaigns() {
           ? e.response.data.detail
           : 'ثبت کمپین انجام نشد. اطلاعات و اتصال را بررسی کنید.',
       ),
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api.delete(url + '/' + id),
+    onSuccess: () => {
+      setConfirmDelete(null);
+      void cache.invalidateQueries({ queryKey: ['wallet-bonus-campaigns'] });
+    },
   });
   const update = (key: 'name' | 'start' | 'end' | 'minimum' | 'percent', value: string) =>
     setForm({ ...form, [key]: value });
@@ -89,6 +117,58 @@ export default function WalletBonusCampaigns() {
             {display(c.starts_at)} تا {display(c.ends_at)} ·{' '}
             {c.gateways.map((g) => methods[g]).join('، ')}
           </p>
+          {!step && (
+            <div className="mt-2 flex gap-4">
+              {canEdit && (
+                <button
+                  onClick={() => {
+                    setEditing(c);
+                    setConfirmDelete(null);
+                    setSaved(false);
+                    setError('');
+                    setForm({
+                      name: c.name,
+                      start: localInput(c.starts_at),
+                      end: localInput(c.ends_at),
+                      minimum: String(c.minimum_toman),
+                      percent: String(c.percent),
+                      selected: [...c.gateways],
+                    });
+                    setStep(1);
+                  }}
+                >
+                  ویرایش
+                </button>
+              )}
+              {canDelete && confirmDelete !== c.id && (
+                <button
+                  onClick={() => {
+                    remove.reset();
+                    setSaved(false);
+                    setConfirmDelete(c.id);
+                  }}
+                >
+                  حذف
+                </button>
+              )}
+              {canDelete && confirmDelete === c.id && (
+                <div>
+                  <p>کمپین «{c.name}» حذف شود؟ پاداش‌های قبلی محفوظ می‌مانند.</p>
+                  <button
+                    className="me-4"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(c.id)}
+                  >
+                    تأیید حذف
+                  </button>
+                  <button disabled={remove.isPending} onClick={() => setConfirmDelete(null)}>
+                    انصراف
+                  </button>
+                  {remove.isError && <p role="alert">حذف انجام نشد. صفحه را تازه‌سازی کنید.</p>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ))}
       {saved && <p role="status">کمپین ثبت شد.</p>}
@@ -96,6 +176,9 @@ export default function WalletBonusCampaigns() {
         <button
           className={action}
           onClick={() => {
+            setEditing(null);
+            setConfirmDelete(null);
+            setForm(fresh());
             setStep(1);
             setSaved(false);
             setError('');
@@ -104,7 +187,7 @@ export default function WalletBonusCampaigns() {
           تعریف کمپین پاداش
         </button>
       )}
-      {step > 0 && canCreate && (
+      {step > 0 && (editing ? canEdit : canCreate) && (
         <form
           className="grid max-w-lg gap-3"
           onSubmit={(event) => {

@@ -1,3 +1,11 @@
+import { EditIcon, TrashIcon } from './icons';
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from './primitives/Dialog';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
@@ -110,17 +118,23 @@ export default function WalletBonusCampaigns() {
         <p className="text-sm text-dark-400">کمپین فعال یا زمان‌بندی‌شده‌ای وجود ندارد.</p>
       )}
       {list.data?.map((c) => (
-        <div key={c.id} className="border-b border-dark-700 pb-2 text-sm">
-          <strong>{c.name}</strong> · {c.percent}٪ برای شارژ بیشتر از{' '}
-          {c.minimum_toman.toLocaleString('fa-IR')} تومان
-          <p>
-            {display(c.starts_at)} تا {display(c.ends_at)} ·{' '}
-            {c.gateways.map((g) => methods[g]).join('، ')}
-          </p>
-          {!step && (
-            <div className="mt-2 flex gap-4">
+        <div
+          key={c.id}
+          className="flex flex-col gap-3 rounded-xl border border-dark-700 bg-dark-800/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="min-w-0 break-words leading-6">
+            <strong>{c.name}</strong> · {c.percent}٪ برای شارژ بیشتر از{' '}
+            {c.minimum_toman.toLocaleString('fa-IR')} تومان
+            <p>
+              {display(c.starts_at)} تا {display(c.ends_at)} ·{' '}
+              {c.gateways.map((g) => methods[g]).join('، ')}
+            </p>
+          </div>
+          {!step && (canEdit || canDelete) && (
+            <div className="flex shrink-0 gap-2 border-t border-dark-700 pt-3 sm:border-t-0 sm:pt-0">
               {canEdit && (
                 <button
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-accent-500/40 bg-accent-500/10 px-4 font-medium text-accent-400 hover:bg-accent-500/20 focus-visible:ring-2 focus-visible:ring-accent-500"
                   onClick={() => {
                     setEditing(c);
                     setConfirmDelete(null);
@@ -137,35 +151,63 @@ export default function WalletBonusCampaigns() {
                     setStep(1);
                   }}
                 >
-                  ویرایش
+                  <EditIcon className="h-4 w-4" /> ویرایش
                 </button>
               )}
-              {canDelete && confirmDelete !== c.id && (
-                <button
-                  onClick={() => {
-                    remove.reset();
-                    setSaved(false);
-                    setConfirmDelete(c.id);
+              {canDelete && (
+                <Dialog
+                  open={confirmDelete === c.id}
+                  onOpenChange={(open) => {
+                    if (remove.isPending) return;
+                    if (open) {
+                      remove.reset();
+                      setSaved(false);
+                    }
+                    setConfirmDelete(open ? c.id : null);
                   }}
                 >
-                  حذف
-                </button>
-              )}
-              {canDelete && confirmDelete === c.id && (
-                <div>
-                  <p>کمپین «{c.name}» حذف شود؟ پاداش‌های قبلی محفوظ می‌مانند.</p>
-                  <button
-                    className="me-4"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(c.id)}
+                  <DialogTrigger asChild>
+                    <button className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-error-500/40 bg-error-500/10 px-4 font-medium text-error-400 hover:bg-error-500/20 focus-visible:ring-2 focus-visible:ring-error-500">
+                      <TrashIcon className="h-4 w-4" /> حذف
+                    </button>
+                  </DialogTrigger>
+                  <DialogContent
+                    dir="rtl"
+                    showCloseButton={false}
+                    className="w-[calc(100%-2rem)] max-w-sm text-start"
                   >
-                    تأیید حذف
-                  </button>
-                  <button disabled={remove.isPending} onClick={() => setConfirmDelete(null)}>
-                    انصراف
-                  </button>
-                  {remove.isError && <p role="alert">حذف انجام نشد. صفحه را تازه‌سازی کنید.</p>}
-                </div>
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-lg bg-error-500/15 p-2 text-error-400">
+                        <TrashIcon className="h-5 w-5" />
+                      </span>
+                      <DialogTitle>حذف کمپین پاداش</DialogTitle>
+                    </div>
+                    <DialogDescription className="break-words leading-6">
+                      کمپین «{c.name}» حذف شود؟ پاداش‌هایی که کاربران قبلاً دریافت کرده‌اند حفظ می‌شوند.
+                    </DialogDescription>
+                    {remove.isError && (
+                      <p role="alert" className="text-sm text-error-400">
+                        حذف انجام نشد. دوباره تلاش کنید.
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        className="min-h-11 rounded-lg border border-dark-600 px-4 text-dark-200 hover:bg-dark-800"
+                        disabled={remove.isPending}
+                        onClick={() => setConfirmDelete(null)}
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        className="min-h-11 rounded-lg bg-error-500 px-4 font-medium text-white hover:bg-error-600 disabled:opacity-50"
+                        disabled={remove.isPending}
+                        onClick={() => remove.mutate(c.id)}
+                      >
+                        {remove.isPending ? 'در حال حذف…' : 'تأیید حذف'}
+                      </button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               )}
             </div>
           )}

@@ -1,3 +1,4 @@
+import WalletBonusCampaigns from '../components/WalletBonusCampaigns';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -59,7 +60,8 @@ const formatRubles = (kopeks: number) => {
   const locale = localeMap[i18n.language] || 'fa-IR';
   return (
     (kopeks / 100).toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 }) +
-    ' ' + i18n.t('common.currency')
+    ' ' +
+    i18n.t('common.currency')
   );
 };
 
@@ -143,6 +145,8 @@ export default function AdminCampaigns() {
           {t('admin.campaigns.createButton')}
         </button>
       </div>
+
+      <WalletBonusCampaigns />
 
       {/* Overview */}
       {overview && (

@@ -123,7 +123,7 @@ export default function WalletBonusCampaigns() {
           className="flex flex-col gap-3 rounded-xl border border-dark-700 bg-dark-800/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="min-w-0 break-words leading-6">
-            <strong>{c.name}</strong> · {c.percent}٪ برای شارژ بیشتر از{' '}
+            <strong>{c.name}</strong> · {c.percent}٪ پاداش · حداقل مبلغ شارژ{' '}
             {c.minimum_toman.toLocaleString('fa-IR')} تومان
             <p>
               {display(c.starts_at)} تا {display(c.ends_at)} ·{' '}
@@ -294,7 +294,7 @@ export default function WalletBonusCampaigns() {
           {step === 3 && (
             <>
               <label>
-                شارژ بیشتر از (تومان)
+                حداقل مبلغ هر شارژ (تومان)
                 <input
                   className={input}
                   required
@@ -348,8 +348,8 @@ export default function WalletBonusCampaigns() {
                 {form.start ? display(form.start) : 'همین حالا'} تا {display(form.end)}
               </p>
               <p>
-                {form.percent}٪ برای هر شارژ بیشتر از {Number(form.minimum).toLocaleString('fa-IR')}{' '}
-                تومان
+                {form.percent}٪ پاداش · حداقل مبلغ شارژ{' '}
+                {Number(form.minimum).toLocaleString('fa-IR')} تومان
               </p>
               <p>{form.selected.map((g) => methods[g]).join('، ')}</p>
             </div>

@@ -1,3 +1,4 @@
+import FootballMatches from './FootballMatches';
 import { localizeOwnedResultMessage } from '../utils/owned-result-message';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -78,6 +79,8 @@ export default function Contests() {
         <GamepadIcon className="h-6 w-6" />
         <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">{t('contests.title')}</h1>
       </div>
+
+      <FootballMatches />
 
       {/* Game Modal */}
       {selectedContest && (

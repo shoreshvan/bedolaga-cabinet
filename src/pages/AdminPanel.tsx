@@ -258,6 +258,12 @@ const sections: AdminSection[] = [
         to: '/admin/reminders',
         permission: 'user_reminders:read',
       },
+      {
+        name: 'پیش‌بینی فوتبال',
+        icon: 'circle-dot',
+        to: '/admin/football',
+        permission: 'settings:edit',
+      },
       { name: 'admin.nav.wheel', icon: 'circle-dot', to: '/admin/wheel', permission: 'wheel:read' },
       {
         name: 'admin.nav.partners',

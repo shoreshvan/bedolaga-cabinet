@@ -1,151 +1,376 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FiEdit2, FiLock, FiPlus, FiSave, FiSlash, FiTrash2, FiAward, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import client from '../api/client';
-
-interface Match {
-  id: number;
-  home_team: string;
-  away_team: string;
-  status: string;
-  starts_at: string;
-}
-
+import { Badge, TeamPicker, type Catalog, type Match } from './footballTeams';
 export default function AdminFootball() {
-  const { confirm } = useNativeDialog();
-  const cache = useQueryClient();
+  const cache = useQueryClient(),
+    { confirm } = useNativeDialog();
+  const [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(''),
+    [type, setType] = useState('days'),
+    [editing, setEditing] = useState<number | null>(null),
+    [formVersion, setFormVersion] = useState(0);
+  const [detail, setDetail] = useState<Match | null>(null);
+  const start = detail ? new Date(detail.starts_at) : null;
+  const localStart = start
+    ? new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    : '';
   const matches = useQuery({
     queryKey: ['football-matches'],
     queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
     retry: false,
+    refetchInterval: 30000,
   });
-  const [prizeType, setPrizeType] = useState('days');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  async function send(path: string, data: object, form: HTMLFormElement) {
+  const clubs = useQuery({
+    queryKey: ['football-clubs'],
+    queryFn: async () => (await client.get<Catalog>('/cabinet/football/admin/clubs')).data,
+    staleTime: Infinity,
+  });
+  async function run(action: () => Promise<unknown>, done?: () => void) {
     setBusy(true);
+    setNotice('');
     try {
-      await client.post(`/cabinet/football/admin/matches${path}`, data);
-      form.reset();
-      setNotice('تغییر ثبت شد.');
+      await action();
+      done?.();
       await cache.invalidateQueries({ queryKey: ['football-matches'] });
-    } catch {
-      setNotice('ثبت نشد. دسترسی، زمان و وضعیت مسابقه را بررسی کنید.');
+      setNotice('تغییر ثبت شد.');
+    } catch (error) {
+      if (
+        (error as { response?: { data?: { detail?: string } } }).response?.data?.detail ===
+        'Match already has predictions'
+      ) {
+        setNotice('پس از اولین پیش‌بینی فقط نام مسابقه قابل ویرایش است.');
+        return;
+      }
+      setNotice('درخواست انجام نشد. وضعیت مسابقه، تعرفه و دسترسی را بررسی کنید.');
     } finally {
       setBusy(false);
     }
   }
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    void send(
-      '',
-      {
-        home_team: fields.get('home'),
-        away_team: fields.get('away'),
-        starts_at: new Date(String(fields.get('start'))).toISOString(),
-        prize_type: fields.get('type'),
-        prediction_mode: fields.get('mode'),
-        gift_tariff_id: prizeType === 'subscription' ? Number(fields.get('tariff')) : null,
-        prize_value: Number(fields.get('value')),
-        max_winners: Number(fields.get('winners')),
+  const base = '/cabinet/football/admin/matches';
+  function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void run(
+      () =>
+        client.request({
+          method: detail ? 'put' : 'post',
+          url: detail ? `${base}/${detail.id}` : base,
+          data: {
+            title: f.get('title'),
+            home_team: f.get('home'),
+            away_team: f.get('away'),
+            home_badge: f.get('home_badge') || null,
+            away_badge: f.get('away_badge') || null,
+            starts_at: new Date(String(f.get('start'))).toISOString(),
+            prize_type: type,
+            prize_value: Number(f.get('value')),
+            max_winners: Number(f.get('winners')),
+            prediction_mode: f.get('mode'),
+            gift_tariff_id: type === 'subscription' ? Number(f.get('tariff')) : null,
+          },
+        }),
+      () => {
+        setDetail(null);
+        setType('days');
+        setFormVersion((v) => v + 1);
       },
-      form,
     );
   }
   return (
-    <main dir="rtl" className="space-y-4">
-      <h1 className="text-2xl">مدیریت پیش‌بینی فوتبال</h1>
+    <main dir="rtl" className="space-y-5">
+      <h1 className="text-2xl font-bold">مدیریت پیش‌بینی فوتبال</h1>
       {matches.isError ? (
-        <p>بخش فوتبال در دسترس نیست.</p>
+        <p role="alert">بخش فوتبال در دسترس نیست.</p>
       ) : (
-        <form onSubmit={create} className="card grid gap-3">
-          <label>
-            میزبان <input required maxLength={100} name="home" />
+        <form
+          id="football-details"
+          key={formVersion}
+          onSubmit={create}
+          className="card space-y-4 p-5"
+        >
+          <h2 className="font-bold">{detail ? 'ویرایش مشخصات مسابقه' : 'مسابقهٔ جدید'}</h2>
+          <label className="block">
+            نام مسابقه
+            <input
+              required
+              className="input"
+              name="title"
+              defaultValue={detail?.title ?? ''}
+              maxLength={256}
+              placeholder="مثلاً فینال جام حذفی"
+            />
           </label>
-          <label>
-            مهمان <input required maxLength={100} name="away" />
-          </label>
-          <label>
-            شروع به وقت محلی <input required type="datetime-local" name="start" />
-          </label>
-          <label>
-            جایزه{' '}
-            <select name="type" value={prizeType} onChange={(e) => setPrizeType(e.target.value)}>
-              <option value="subscription">اشتراک هدیه (تعداد روز)</option>
-              <option value="days">روز اشتراک</option>
-              <option value="traffic">گیگابایت</option>
-            </select>
-          </label>
-          <label>
-            نوع پیش‌بینی{' '}
-            <select name="mode">
-              <option value="outcome">برد، مساوی یا باخت</option>
-              <option value="exact">نتیجه دقیق</option>
-            </select>
-          </label>
-          {prizeType === 'subscription' && (
-            <label>
-              شناسه تعرفه هدیه <input name="tariff" required type="number" min="1" />
-            </label>
+          {clubs.isError && (
+            <p role="alert">
+              دریافت فهرست باشگاه‌ها ناموفق بود.{' '}
+              <button type="button" className="btn-ghost" onClick={() => void clubs.refetch()}>
+                تلاش مجدد
+              </button>
+            </p>
           )}
-          <label>
-            مقدار برای هر نفر <input required type="number" min="1" max="10000" name="value" />
-          </label>
-          <label>
-            تعداد برنده <input required type="number" min="1" max="10000" name="winners" />
-          </label>
-          <button disabled={busy || matches.isLoading}>ساخت مسابقه</button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TeamPicker
+              side="home"
+              initialName={detail?.home_team}
+              initialBadge={detail?.home_badge ?? ''}
+              label="تیم اول (میزبان)"
+              catalog={clubs.data}
+            />
+            <TeamPicker
+              side="away"
+              initialName={detail?.away_team}
+              initialBadge={detail?.away_badge ?? ''}
+              label="تیم دوم (مهمان)"
+              catalog={clubs.data}
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              زمان شروع محلی
+              <input
+                required
+                className="input"
+                name="start"
+                defaultValue={localStart}
+                type="datetime-local"
+              />
+            </label>
+            <label>
+              نوع پیش‌بینی
+              <select
+                className="input"
+                name="mode"
+                defaultValue={detail?.prediction_mode ?? 'exact'}
+              >
+                <option value="exact">نتیجهٔ دقیق</option>
+                <option value="outcome">برد یا مساوی</option>
+              </select>
+            </label>
+            <label>
+              جایزه
+              <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="days">روز اضافه</option>
+                <option value="traffic">حجم اضافه</option>
+                <option value="subscription">اشتراک هدیه</option>
+              </select>
+            </label>
+            {type === 'subscription' && (
+              <label>
+                شناسهٔ تعرفهٔ غیرروزانه
+                <input
+                  required
+                  name="tariff"
+                  defaultValue={detail?.gift_tariff_id ?? ''}
+                  type="number"
+                  min={1}
+                  className="input"
+                />
+              </label>
+            )}
+            <label>
+              {type === 'traffic' ? 'گیگابایت برای هر برنده' : 'روز برای هر برنده'}
+              <input
+                required
+                className="input"
+                type="number"
+                min={1}
+                max={10000}
+                name="value"
+                defaultValue={detail?.prize_value}
+              />
+            </label>
+            <label>
+              حداکثر تعداد برنده
+              <input
+                required
+                className="input"
+                type="number"
+                min={1}
+                max={10000}
+                name="winners"
+                defaultValue={detail?.max_winners}
+              />
+            </label>
+          </div>
+          <button disabled={busy || matches.isLoading} className="btn-primary">
+            {detail ? <FiSave /> : <FiPlus />}
+            {detail ? 'ذخیرهٔ تغییرات' : 'ثبت مسابقه'}
+          </button>
+          {detail && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setDetail(null);
+                setFormVersion((v) => v + 1);
+                setType('days');
+              }}
+            >
+              <FiX />
+              انصراف
+            </button>
+          )}
         </form>
       )}
       <p role="status">{notice}</p>
-      {matches.data
-        ?.filter((m) => m.status === 'open')
-        .map((m) => (
-          <form
-            className="card space-y-3"
-            key={m.id}
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              const fields = new FormData(form);
-              if (await confirm('نتیجه نهایی است و قرعه انجام می‌شود. ثبت شود؟'))
-                void send(
-                  `/${m.id}/result`,
-                  {
-                    home_goals: Number(fields.get('home')),
-                    away_goals: Number(fields.get('away')),
-                  },
-                  form,
-                );
-            }}
-          >
-            <h2>
-              {m.home_team} ـ {m.away_team}
-            </h2>
-            <label>
-              گل میزبان <input required type="number" min="0" max="99" name="home" />
-            </label>
-            <label>
-              گل مهمان <input required type="number" min="0" max="99" name="away" />
-            </label>
-            <button disabled={busy || Date.parse(m.starts_at) > Date.now()}>
-              ثبت نتیجه و قرعه
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async (event) => {
-                const form = event.currentTarget.form;
-                if (form && (await confirm('مسابقه لغو شود؟')))
-                  void send(`/${m.id}/void`, {}, form);
-              }}
-            >
-              لغو مسابقه
-            </button>
-          </form>
-        ))}
+      {matches.data?.map((m) => {
+        const url = `${base}/${m.id}`;
+        return (
+          <article key={m.id} className="card space-y-4 p-5">
+            <header>
+              <h2 className="text-lg font-bold">{m.title || `مسابقهٔ ${m.id}`}</h2>
+              <p className="text-sm text-dark-400">
+                {new Date(m.starts_at).toLocaleString('fa-IR')} ·{' '}
+                {m.status === 'void'
+                  ? 'لغوشده'
+                  : m.status === 'drawn'
+                    ? 'قرعه‌کشی شده'
+                    : m.can_predict
+                      ? 'ثبت پیش‌بینی باز است'
+                      : 'ثبت پیش‌بینی بسته است'}
+              </p>
+            </header>
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge badge={m.home_badge} />
+              {m.home_team} ـ <Badge badge={m.away_badge} />
+              {m.away_team}
+            </div>
+            {editing === m.id && (
+              <form
+                className="space-y-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const title = new FormData(e.currentTarget).get('title');
+                  void run(
+                    () => client.patch(url, { title }),
+                    () => setEditing(null),
+                  );
+                }}
+              >
+                <label>
+                  نام مسابقه
+                  <input
+                    className="input"
+                    required
+                    name="title"
+                    maxLength={256}
+                    defaultValue={m.title ?? ''}
+                  />
+                </label>
+                <button className="btn-primary" disabled={busy}>
+                  <FiSave />
+                  ذخیرهٔ نام
+                </button>
+                <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>
+                  <FiX />
+                  انصراف
+                </button>
+              </form>
+            )}
+            {m.status === 'open' && (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() => setEditing(m.id)}
+                  >
+                    <FiEdit2 />
+                    ویرایش نام
+                  </button>
+                  {m.can_predict && (
+                    <button
+                      className="btn-secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setDetail(m);
+                        setType(m.prize_type);
+                        setFormVersion((v) => v + 1);
+                        document.getElementById('football-details')?.scrollIntoView();
+                      }}
+                    >
+                      <FiEdit2 />
+                      ویرایش مشخصات
+                    </button>
+                  )}
+                  <button
+                    className="btn-secondary"
+                    disabled={busy || !m.can_predict}
+                    onClick={async () => {
+                      if (await confirm('ثبت و ویرایش پیش‌بینی‌ها بسته شود؟'))
+                        void run(() => client.post(`${url}/close`));
+                    }}
+                  >
+                    <FiLock />
+                    بستن پیش‌بینی
+                  </button>
+                  <button
+                    className="btn-danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await confirm('مسابقه بدون قرعه‌کشی لغو شود؟'))
+                        void run(() => client.post(`${url}/void`));
+                    }}
+                  >
+                    <FiSlash />
+                    لغو مسابقه
+                  </button>
+                </div>
+                <form
+                  className="grid grid-cols-2 gap-3 border-t border-dark-700 pt-4"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    if (await confirm('نتیجه نهایی و قرعه‌کشی انجام شود؟'))
+                      void run(() =>
+                        client.post(`${url}/result`, {
+                          home_goals: Number(f.get('home')),
+                          away_goals: Number(f.get('away')),
+                        }),
+                      );
+                  }}
+                >
+                  <label>
+                    گل {m.home_team}
+                    <input className="input" name="home" type="number" min={0} max={99} required />
+                  </label>
+                  <label>
+                    گل {m.away_team}
+                    <input className="input" name="away" type="number" min={0} max={99} required />
+                  </label>
+                  <button
+                    className="btn-primary col-span-2"
+                    disabled={busy || Date.parse(m.starts_at) > Date.now()}
+                  >
+                    <FiAward />
+                    ثبت نتیجه و قرعه‌کشی
+                  </button>
+                </form>
+              </>
+            )}
+            {m.status === 'drawn' ? (
+              <p>
+                نتیجهٔ نهایی {m.home_team} {m.home_goals} ـ {m.away_goals} {m.away_team}
+              </p>
+            ) : (
+              <button
+                className="btn-ghost"
+                disabled={busy}
+                onClick={async () => {
+                  if (await confirm('مسابقه حذف شود؟ حذف فقط پیش از اولین پیش‌بینی ممکن است.'))
+                    void run(() => client.delete(url));
+                }}
+              >
+                <FiTrash2 />
+                حذف مسابقه
+              </button>
+            )}
+          </article>
+        );
+      })}
     </main>
   );
 }

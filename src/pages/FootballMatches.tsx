@@ -1,126 +1,179 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
 import client from '../api/client';
-
-type Choice = string;
-interface Match {
-  id: number;
-  home_team: string;
-  away_team: string;
-  starts_at: string;
-  prediction_mode: 'outcome' | 'exact';
-  choice: Choice | null;
-  can_predict: boolean;
-  status: string;
-  prize_value: number;
-  prize_type: string;
-  max_winners: number;
-  home_goals: number | null;
-  away_goals: number | null;
-  is_winner: boolean | null;
-  reward_status: string | null;
-}
-
-export default function FootballMatches() {
+import { Badge, type Match } from './footballTeams';
+function MatchCard({ m }: { m: Match }) {
   const cache = useQueryClient();
-  const key = ['football-matches'];
-  const matches = useQuery({
-    queryKey: key,
-    queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
-    retry: false,
-  });
+  const [editing, setEditing] = useState(false),
+    [choice, setChoice] = useState('');
+  const [original, setOriginal] = useState<string | null>(null);
   const pick = useMutation({
-    mutationFn: ({ id, choice }: { id: number; choice: Choice }) =>
-      client.put(`/cabinet/football/matches/${id}/prediction`, { choice }),
-    onSettled: () => cache.invalidateQueries({ queryKey: key }),
+    mutationFn: (value: string) =>
+      client.put(`/cabinet/football/matches/${m.id}/prediction`, {
+        choice: value,
+        previous_choice: original,
+      }),
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey: ['football-matches'] });
+      setEditing(false);
+    },
+    onError: () => cache.invalidateQueries({ queryKey: ['football-matches'] }),
   });
-  if (!matches.data?.length) return null;
+  const teams = [
+    { id: 'home', name: m.home_team, badge: m.home_badge },
+    { id: 'away', name: m.away_team, badge: m.away_badge },
+  ];
+  const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
+  const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
   return (
-    <section dir="rtl" className="space-y-3">
-      <h2 className="text-xl font-bold">پیش‌بینی فوتبال</h2>
-      {matches.data.map((m) => (
-        <article key={m.id} className="card space-y-2">
-          <h3>
-            {m.home_team} ـ {m.away_team}
-          </h3>
-          <p>
-            {new Date(m.starts_at).toLocaleString('fa-IR')} · {m.max_winners} برنده، هر نفر{' '}
-            {m.prize_value}{' '}
-            {m.prize_type === 'subscription'
-              ? 'روز اشتراک هدیه'
-              : m.prize_type === 'days'
-                ? 'روز اشتراک'
-                : 'گیگابایت'}
-          </p>
-          {m.status === 'drawn' ? (
-            <p>
-              نتیجه {m.home_goals} ـ {m.away_goals}{' '}
-              {m.is_winner
-                ? m.reward_status === 'delivered'
-                  ? ' · جایزه تحویل شد'
-                  : ' · برنده شدید، در انتظار جایزه'
-                : ''}
-            </p>
-          ) : (
-            <p>
-              {m.status === 'void'
-                ? 'مسابقه لغو شد'
-                : m.can_predict
-                  ? 'تا پنج دقیقه قبل از شروع قابل ویرایش است'
-                  : 'مهلت پیش‌بینی تمام شد'}
-            </p>
-          )}
+    <article className="card space-y-4 p-4">
+      <header className="space-y-1">
+        <h3 className="text-lg font-bold">{m.title || teams.map((t) => t.name).join(' ـ ')}</h3>
+        <time className="text-sm text-dark-400">
+          {new Date(m.starts_at).toLocaleString('fa-IR')}
+        </time>
+      </header>
+      <div className="grid grid-cols-2 gap-3">
+        {teams.map((t) => (
+          <div
+            key={t.id}
+            className="flex items-center justify-center gap-2 rounded-xl border border-dark-700 p-3"
+          >
+            <Badge badge={t.badge} />
+            {t.name}
+          </div>
+        ))}
+      </div>
+      <p>
+        {m.max_winners} برنده · هر نفر {m.prize_value}{' '}
+        {m.prize_type === 'subscription'
+          ? 'روز اشتراک هدیه'
+          : m.prize_type === 'days'
+            ? 'روز اضافه'
+            : 'گیگابایت'}
+      </p>
+      {m.choice && (
+        <p className="flex items-center gap-2">
+          <FiCheck />
+          پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
+        </p>
+      )}
+      {m.status === 'drawn' ? (
+        <p>
+          نتیجهٔ نهایی {m.home_team} {m.home_goals} ـ {m.away_goals} {m.away_team}{' '}
+          {m.is_winner
+            ? m.reward_status === 'delivered'
+              ? '· جایزه تحویل شد'
+              : '· برنده شدید، در انتظار تحویل'
+            : m.choice
+              ? '· برنده نشدید'
+              : ''}
+        </p>
+      ) : !can ? (
+        <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
+      ) : !editing ? (
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            pick.reset();
+            setOriginal(m.choice);
+            setChoice(m.choice ?? '');
+            setEditing(true);
+          }}
+        >
+          <FiEdit2 />
+          {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
+        </button>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            pick.mutate(
+              m.prediction_mode === 'exact'
+                ? `${String(f.get('home'))}-${String(f.get('away'))}`
+                : choice,
+            );
+          }}
+        >
+          <h4 className="font-semibold">{m.choice ? 'ویرایش پیش‌بینی ثبت‌شده' : 'پیش‌بینی جدید'}</h4>
           {m.prediction_mode === 'exact' ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                pick.mutate({ id: m.id, choice: `${f.get('home')}-${f.get('away')}` });
-              }}
-            >
-              <p>پیش‌بینی ثبت‌شده: {m.choice ?? '—'}</p>
-              <label>
-                گل میزبان{' '}
-                <input
-                  name="home"
-                  type="number"
-                  required
-                  min="0"
-                  max="99"
-                  disabled={!m.can_predict}
-                />
-              </label>
-              <label>
-                گل مهمان{' '}
-                <input
-                  name="away"
-                  type="number"
-                  required
-                  min="0"
-                  max="99"
-                  disabled={!m.can_predict}
-                />
-              </label>
-              <button disabled={!m.can_predict || pick.isPending}>ثبت نتیجه دقیق</button>
-            </form>
+            <div className="grid grid-cols-2 gap-3">
+              {teams.map((t, i) => (
+                <label key={t.id}>
+                  گل {t.name}
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    max={99}
+                    name={t.id}
+                    required
+                    defaultValue={m.choice?.split('-')[i] ?? ''}
+                  />
+                </label>
+              ))}
+            </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {(['home', 'draw', 'away'] as const).map((c) => (
+              {[teams[0], { id: 'draw', name: 'مساوی', badge: null }, teams[1]].map((t) => (
                 <button
-                  key={c}
-                  className="rounded border px-3 py-1"
-                  aria-pressed={m.choice === c}
-                  disabled={!m.can_predict || pick.isPending}
-                  onClick={() => pick.mutate({ id: m.id, choice: c })}
+                  type="button"
+                  className={choice === t.id ? 'btn-primary' : 'btn-secondary'}
+                  aria-pressed={choice === t.id}
+                  key={t.id}
+                  onClick={() => setChoice(t.id)}
                 >
-                  {m.choice === c ? '✓ ' : ''}
-                  {c === 'home' ? 'برد میزبان' : c === 'away' ? 'برد مهمان' : 'مساوی'}
+                  {t.badge && <Badge badge={t.badge} />} {t.name}
                 </button>
               ))}
             </div>
           )}
-        </article>
-      ))}
-      {pick.isError && <p role="alert">پیش‌بینی ثبت نشد. وضعیت مسابقه را بررسی کنید.</p>}
+          <div className="flex gap-2">
+            <button
+              className="btn-primary"
+              disabled={pick.isPending || (m.prediction_mode !== 'exact' && !choice)}
+            >
+              <FiSave />
+              {m.choice ? 'ذخیرهٔ تغییرات' : 'تأیید پیش‌بینی'}
+            </button>
+            <button
+              type="button"
+              disabled={pick.isPending}
+              className="btn-ghost"
+              onClick={() => setEditing(false)}
+            >
+              <FiX />
+              انصراف
+            </button>
+          </div>
+        </form>
+      )}
+      {pick.isError && <p role="alert">ثبت نشد. پیش‌بینی فعلی و مهلت مسابقه را بررسی کنید.</p>}
+    </article>
+  );
+}
+export default function FootballMatches() {
+  const q = useQuery({
+    queryKey: ['football-matches'],
+    queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
+    retry: false,
+    refetchInterval: 30000,
+  });
+  if (q.isError && (q.error as { response?: { status: number } }).response?.status === 404)
+    return null;
+  return (
+    <section dir="rtl" className="space-y-3">
+      <h2 className="text-xl font-bold">پیش‌بینی فوتبال</h2>
+      {q.isLoading
+        ? 'در حال دریافت مسابقه‌ها…'
+        : q.isError
+          ? 'دریافت مسابقه‌ها ناموفق بود.'
+          : !q.data?.length
+            ? 'هنوز مسابقه‌ای ثبت نشده است.'
+            : q.data.map((m) => <MatchCard key={m.id} m={m} />)}
     </section>
   );
 }

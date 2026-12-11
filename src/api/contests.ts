@@ -26,6 +26,7 @@ export interface ContestResult {
 }
 
 export interface ContestsCountResponse {
+  football_enabled?: boolean;
   count: number;
 }
 

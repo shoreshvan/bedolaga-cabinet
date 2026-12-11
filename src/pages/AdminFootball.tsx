@@ -4,6 +4,101 @@ import { FiEdit2, FiLock, FiPlus, FiSave, FiSlash, FiTrash2, FiAward, FiX } from
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import client from '../api/client';
 import { Badge, TeamPicker, type Catalog, type Match } from './footballTeams';
+interface AnnouncementInfo {
+  text: string;
+  channel: string | null;
+  channel_requested: boolean;
+  subscribers_requested: boolean;
+  counts: Record<string, number>;
+}
+function Announcement({ id, onClose }: { id: number; onClose: () => void }) {
+  const url = `/cabinet/football/admin/matches/${id}/announcement`;
+  const q = useQuery({
+    queryKey: ['football-announcement', id],
+    queryFn: async () => (await client.get<AnnouncementInfo>(url)).data,
+    refetchInterval: 5000,
+  });
+  const [channel, setChannel] = useState(false),
+    [subscribers, setSubscribers] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const data = q.data;
+  const destinations = [
+    ...(channel && data?.channel && !data.channel_requested ? ['channel'] : []),
+    ...(subscribers && !data?.subscribers_requested ? ['subscribers'] : []),
+  ];
+  async function send() {
+    setBusy(true);
+    setError('');
+    try {
+      await client.post(url, { destinations });
+      await q.refetch();
+      setChannel(false);
+      setSubscribers(false);
+    } catch {
+      setError('ارسال در صف قرار نگرفت. مهلت مسابقه و تنظیم کانال را بررسی کنید.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card space-y-3 p-5">
+      <h2 className="font-bold">پیش‌نمایش اعلان مسابقه</h2>
+      {data ? (
+        <>
+          <p className="whitespace-pre-line rounded-xl border border-dark-700 p-3">{data.text}</p>
+          <p>دکمهٔ پیام: ⚽ شرکت در پیش‌بینی</p>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={channel && !data.channel_requested}
+              disabled={!data.channel || data.channel_requested || busy}
+              onChange={(e) => setChannel(e.target.checked)}
+            />
+            کانال {data.channel ?? 'تنظیم نشده'}
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={subscribers && !data.subscribers_requested}
+              disabled={data.subscribers_requested || busy}
+              onChange={(e) => setSubscribers(e.target.checked)}
+            />
+            اعضایی که اعلان را فعال کرده‌اند
+          </label>
+          {(['channel', 'subscribers'] as const).map(
+            (dest) =>
+              data[dest === 'channel' ? 'channel_requested' : 'subscribers_requested'] && (
+                <p key={dest}>
+                  {dest === 'channel' ? 'کانال' : 'اعضا'} · ارسال شده{' '}
+                  {data.counts[`${dest}_sent`] ?? 0} · در صف {data.counts[`${dest}_queued`] ?? 0} ·
+                  ناموفق {data.counts[`${dest}_failed`] ?? 0} · در انتظار تأیید{' '}
+                  {(data.counts[`${dest}_sending`] ?? 0) + (data.counts[`${dest}_unknown`] ?? 0)} ·
+                  رد شده {data.counts[`${dest}_skipped`] ?? 0}
+                </p>
+              ),
+          )}
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy || !destinations.length}
+            onClick={() => void send()}
+          >
+            📣 تأیید و ارسال اعلان
+          </button>
+        </>
+      ) : q.isError ? (
+        'دریافت پیش‌نمایش ناموفق بود.'
+      ) : (
+        'در حال دریافت…'
+      )}
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className="btn-ghost" onClick={onClose}>
+        بستن
+      </button>
+    </section>
+  );
+}
 export default function AdminFootball() {
   const cache = useQueryClient(),
     { confirm } = useNativeDialog();
@@ -49,29 +144,34 @@ export default function AdminFootball() {
       setBusy(false);
     }
   }
+  const [preview, setPreview] = useState<number | null>(null);
   const base = '/cabinet/football/admin/matches';
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     void run(
       () =>
-        client.request({
-          method: detail ? 'put' : 'post',
-          url: detail ? `${base}/${detail.id}` : base,
-          data: {
-            title: f.get('title'),
-            home_team: f.get('home'),
-            away_team: f.get('away'),
-            home_badge: f.get('home_badge') || null,
-            away_badge: f.get('away_badge') || null,
-            starts_at: new Date(String(f.get('start'))).toISOString(),
-            prize_type: type,
-            prize_value: Number(f.get('value')),
-            max_winners: Number(f.get('winners')),
-            prediction_mode: f.get('mode'),
-            gift_tariff_id: type === 'subscription' ? Number(f.get('tariff')) : null,
-          },
-        }),
+        client
+          .request<{ id: number }>({
+            method: detail ? 'put' : 'post',
+            url: detail ? `${base}/${detail.id}` : base,
+            data: {
+              title: f.get('title'),
+              home_team: f.get('home'),
+              away_team: f.get('away'),
+              home_badge: f.get('home_badge') || null,
+              away_badge: f.get('away_badge') || null,
+              starts_at: new Date(String(f.get('start'))).toISOString(),
+              prize_type: type,
+              prize_value: Number(f.get('value')),
+              max_winners: Number(f.get('winners')),
+              prediction_mode: f.get('mode'),
+              gift_tariff_id: type === 'subscription' ? Number(f.get('tariff')) : null,
+            },
+          })
+          .then((response) => {
+            if (!detail) setPreview(response.data.id);
+          }),
       () => {
         setDetail(null);
         setType('days');
@@ -216,11 +316,17 @@ export default function AdminFootball() {
         </form>
       )}
       <p role="status">{notice}</p>
+      {preview !== null && (
+        <Announcement key={preview} id={preview} onClose={() => setPreview(null)} />
+      )}
       {matches.data?.map((m) => {
         const url = `${base}/${m.id}`;
         return (
           <article key={m.id} className="card space-y-4 p-5">
             <header>
+              <button type="button" className="btn-secondary" onClick={() => setPreview(m.id)}>
+                📣 اعلان مسابقه
+              </button>
               <h2 className="text-lg font-bold">{m.title || `مسابقهٔ ${m.id}`}</h2>
               <p className="text-sm text-dark-400">
                 {new Date(m.starts_at).toLocaleString('fa-IR')} ·{' '}
@@ -360,7 +466,9 @@ export default function AdminFootball() {
                 className="btn-ghost"
                 disabled={busy}
                 onClick={async () => {
-                  if (await confirm('مسابقه حذف شود؟ حذف فقط پیش از اولین پیش‌بینی ممکن است.'))
+                  if (
+                    await confirm('مسابقه لغو و از فهرست حذف شود؟ به شرکت‌کنندگان اطلاع داده می‌شود.')
+                  )
                     void run(() => client.delete(url));
                 }}
               >

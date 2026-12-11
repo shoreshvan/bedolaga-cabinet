@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
+import { useNativeDialog } from '../platform/hooks/useNativeDialog';
+import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
 import { Badge, type Match } from './footballTeams';
 function MatchCard({ m }: { m: Match }) {
@@ -19,6 +21,11 @@ function MatchCard({ m }: { m: Match }) {
       setEditing(false);
     },
     onError: () => cache.invalidateQueries({ queryKey: ['football-matches'] }),
+  });
+  const { confirm } = useNativeDialog();
+  const withdraw = useMutation({
+    mutationFn: () => client.delete(`/cabinet/football/matches/${m.id}/prediction`),
+    onSettled: () => cache.invalidateQueries({ queryKey: ['football-matches'] }),
   });
   const teams = [
     { id: 'home', name: m.home_team, badge: m.home_badge },
@@ -59,6 +66,20 @@ function MatchCard({ m }: { m: Match }) {
           پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
         </p>
       )}
+      {can && m.choice && !editing && (
+        <button
+          className="btn-ghost text-error-400"
+          disabled={withdraw.isPending}
+          onClick={async () => {
+            if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
+              withdraw.mutate();
+          }}
+        >
+          <FiX />
+          انصراف از مسابقه
+        </button>
+      )}
+      {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
       {m.status === 'drawn' ? (
         <p>
           نتیجهٔ نهایی {m.home_team} {m.home_goals} ـ {m.away_goals} {m.away_team}{' '}
@@ -74,7 +95,8 @@ function MatchCard({ m }: { m: Match }) {
         <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
       ) : !editing ? (
         <button
-          className="btn-secondary"
+          className="btn-primary w-full"
+          disabled={withdraw.isPending}
           onClick={() => {
             pick.reset();
             setOriginal(m.choice);
@@ -146,7 +168,7 @@ function MatchCard({ m }: { m: Match }) {
               onClick={() => setEditing(false)}
             >
               <FiX />
-              انصراف
+              بستن ویرایش
             </button>
           </div>
         </form>
@@ -155,7 +177,17 @@ function MatchCard({ m }: { m: Match }) {
     </article>
   );
 }
-export default function FootballMatches() {
+export default function FootballMatches({ showEmpty = false }: { showEmpty?: boolean }) {
+  const alerts = useQuery({
+    queryKey: ['football-alerts'],
+    queryFn: async () =>
+      (await client.get<{ enabled: boolean; available: boolean }>('/cabinet/football/alerts')).data,
+    retry: false,
+  });
+  const changeAlerts = useMutation({
+    mutationFn: (enabled: boolean) => client.put('/cabinet/football/alerts', { enabled }),
+    onSuccess: () => alerts.refetch(),
+  });
   const q = useQuery({
     queryKey: ['football-matches'],
     queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
@@ -163,16 +195,36 @@ export default function FootballMatches() {
     refetchInterval: 30000,
   });
   if (q.isError && (q.error as { response?: { status: number } }).response?.status === 404)
-    return null;
+    return showEmpty ? (
+      <p className="card col-span-full py-8 text-center text-dark-400">مسابقه‌ای در دسترس نیست.</p>
+    ) : null;
   return (
-    <section dir="rtl" className="space-y-3">
-      <h2 className="text-xl font-bold">پیش‌بینی فوتبال</h2>
+    <section dir="rtl" className="contents">
+      <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <GamepadIcon className="h-5 w-5 text-accent-400" />
+          پیش‌بینی فوتبال
+        </h2>
+        {alerts.data?.available && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={changeAlerts.isPending}
+            onClick={() => changeAlerts.mutate(!alerts.data.enabled)}
+          >
+            {alerts.data.enabled ? '🔕 خاموش کردن اعلان مسابقه‌ها' : '🔔 اطلاع از مسابقه‌های جدید'}
+          </button>
+        )}
+      </div>
+      {changeAlerts.isError && <p role="alert">تغییر اعلان ذخیره نشد.</p>}
       {q.isLoading
         ? 'در حال دریافت مسابقه‌ها…'
         : q.isError
           ? 'دریافت مسابقه‌ها ناموفق بود.'
           : !q.data?.length
-            ? 'هنوز مسابقه‌ای ثبت نشده است.'
+            ? showEmpty
+              ? 'هنوز مسابقه‌ای ثبت نشده است.'
+              : null
             : q.data.map((m) => <MatchCard key={m.id} m={m} />)}
     </section>
   );

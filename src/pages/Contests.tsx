@@ -57,30 +57,12 @@ export default function Contests() {
     setResult(null);
   };
 
-  if (isLoading) {
-    return (
-      <PageSkeleton leading={1} titleWidth="w-40">
-        <Skeleton variant="card" count={3} className="h-32" />
-      </PageSkeleton>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="card border-error-500/20 bg-error-500/10">
-        <p className="text-error-400">{t('contests.error')}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <GamepadIcon className="h-6 w-6" />
         <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">{t('contests.title')}</h1>
       </div>
-
-      <FootballMatches />
 
       {/* Game Modal */}
       {selectedContest && (
@@ -200,50 +182,60 @@ export default function Contests() {
         </div>
       )}
 
-      {/* Contests List */}
-      {contests && contests.length > 0 ? (
-        // grid-cols-1 = minmax(0,1fr): без него колонка росла по самой длинной
-        // ссылке в описании, и вся страница листалась вбок.
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {contests.map((contest) => (
-            <div key={contest.id} className="card">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="break-words text-lg font-semibold">{contest.name}</h3>
-                  {contest.description && (
-                    <p className="mt-1 text-sm text-dark-400 [overflow-wrap:anywhere]">
-                      {contest.description}
-                    </p>
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+        <FootballMatches showEmpty={!isLoading && !error && !contests?.length} />
+        {isLoading && (
+          <PageSkeleton leading={1} titleWidth="w-40">
+            <Skeleton variant="card" count={2} className="h-32" />
+          </PageSkeleton>
+        )}
+        {error && (
+          <p role="alert" className="card text-error-400">
+            {t('contests.error')}
+          </p>
+        )}
+        {contests && contests.length > 0 ? (
+          // grid-cols-1 = minmax(0,1fr): без него колонка росла по самой длинной
+          // ссылке в описании, и вся страница листалась вбок.
+          <div className="contents">
+            {contests.map((contest) => (
+              <div key={contest.id} className="card">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-lg font-semibold">{contest.name}</h3>
+                    {contest.description && (
+                      <p className="mt-1 text-sm text-dark-400 [overflow-wrap:anywhere]">
+                        {contest.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1 text-accent-400">
+                    <TrophyIcon />
+                    <span className="text-sm font-medium">
+                      +{t('contests.days', { count: contest.prize_days })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  {contest.already_played ? (
+                    <button disabled className="btn-secondary w-full cursor-not-allowed opacity-50">
+                      {t('contests.alreadyPlayed')}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handlePlayContest(contest)}
+                      className="btn-primary w-full"
+                    >
+                      {t('contests.play')}
+                    </button>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1 text-accent-400">
-                  <TrophyIcon />
-                  <span className="text-sm font-medium">
-                    +{t('contests.days', { count: contest.prize_days })}
-                  </span>
-                </div>
               </div>
-
-              <div className="mt-4">
-                {contest.already_played ? (
-                  <button disabled className="btn-secondary w-full cursor-not-allowed opacity-50">
-                    {t('contests.alreadyPlayed')}
-                  </button>
-                ) : (
-                  <button onClick={() => handlePlayContest(contest)} className="btn-primary w-full">
-                    {t('contests.play')}
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="card py-12 text-center">
-          <GamepadIcon className="h-6 w-6" />
-          <p className="mt-4 text-dark-400">{t('contests.noContests')}</p>
-        </div>
-      )}
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

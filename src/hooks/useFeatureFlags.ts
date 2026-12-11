@@ -52,6 +52,7 @@ export function useFeatureFlags() {
   const { data: contestsCount } = useQuery({
     queryKey: ['contests-count'],
     queryFn: contestsApi.getCount,
+    refetchInterval: 60000,
     enabled: isAuthenticated,
     staleTime: 60000,
     retry: false,
@@ -76,7 +77,9 @@ export function useFeatureFlags() {
   const flags = {
     referralEnabled: referralTerms ? referralTerms.is_enabled : cached.referralEnabled,
     wheelEnabled: wheelConfig ? wheelConfig.is_enabled : cached.wheelEnabled,
-    hasContests: contestsCount ? contestsCount.count > 0 : cached.hasContests,
+    hasContests: contestsCount
+      ? contestsCount.count > 0 || !!contestsCount.football_enabled
+      : cached.hasContests,
     hasPolls: pollsCount ? pollsCount.count > 0 : cached.hasPolls,
     giftEnabled: giftConfig ? giftConfig.enabled : cached.giftEnabled,
   };

@@ -133,6 +133,17 @@ export default function AdminFootball() {
       await cache.invalidateQueries({ queryKey: ['football-matches'] });
       setNotice('تغییر ثبت شد.');
     } catch (error) {
+      const response = (error as { response?: { status?: number; data?: { detail?: string } } })
+        .response;
+      const serverDetail = response?.data?.detail;
+      if (serverDetail || response?.status) {
+        setNotice(
+          serverDetail
+            ? `خطای سرور: ${String(serverDetail)}`
+            : `درخواست ناموفق بود (HTTP ${response?.status}). دسترسی و نسخهٔ API را بررسی کنید.`,
+        );
+        return;
+      }
       if (
         (error as { response?: { data?: { detail?: string } } }).response?.data?.detail ===
         'Match already has predictions'
@@ -330,7 +341,8 @@ export default function AdminFootball() {
               </button>
               <h2 className="text-lg font-bold">{m.title || `مسابقهٔ ${m.id}`}</h2>
               <p className="text-sm text-dark-400">
-                {new Date(m.starts_at).toLocaleString('fa-IR')} ·{' '}
+                {new Date(m.starts_at).toLocaleString('fa-IR')} · {m.participant_count ?? 0}{' '}
+                شرکت‌کننده ·{' '}
                 {m.status === 'void'
                   ? 'لغوشده'
                   : m.status === 'drawn'

@@ -9,6 +9,7 @@ export interface Match {
   away_badge: string | null;
   starts_at: string;
   status: string;
+  participant_count?: number;
   archived: boolean;
   entries_closed: boolean;
   can_predict: boolean;

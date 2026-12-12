@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router';
 import FootballScoreboard from './FootballScoreboard';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
+import { FiAward, FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
@@ -64,16 +64,19 @@ function MatchCard({ m }: { m: Match }) {
       )}
       {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
       {m.status === 'drawn' ? (
-        <p>
-          {' '}
-          {m.is_winner
-            ? m.reward_status === 'delivered'
-              ? '· جایزه تحویل شد'
-              : '· برنده شدید، در انتظار تحویل'
-            : m.choice
-              ? '· برنده نشدید'
-              : ''}
-        </p>
+        m.is_winner ? (
+          <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+            <FiAward className="h-5 w-5 shrink-0" />
+            <span>
+              برنده شدید
+              {m.reward_status === 'delivered'
+                ? ' · جایزه تحویل شد'
+                : ' · جایزه در انتظار تحویل است'}
+            </span>
+          </div>
+        ) : m.choice ? (
+          <p className="text-sm text-dark-400">این بار برنده نشدید.</p>
+        ) : null
       ) : !can ? (
         <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
       ) : !editing ? (

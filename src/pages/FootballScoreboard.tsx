@@ -124,7 +124,7 @@ export default function FootballScoreboard({
               )}
               {m.status === 'drawn' && (
                 <span className="rounded-full bg-dark-800 px-2 py-0.5 text-xs text-dark-300">
-                  نهایی {team.score?.toLocaleString('fa-IR')}
+                  {team.score?.toLocaleString('fa-IR')}
                 </span>
               )}
             </div>

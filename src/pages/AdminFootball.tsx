@@ -115,7 +115,7 @@ export default function AdminFootball() {
     : '';
   const matches = useQuery({
     queryKey: ['football-matches'],
-    queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
+    queryFn: async () => (await client.get<Match[]>('/cabinet/football/admin/matches')).data,
     retry: false,
     refetchInterval: 30000,
   });
@@ -459,20 +459,27 @@ export default function AdminFootball() {
                 </form>
               </>
             )}
-            {m.status !== 'drawn' && (
+            {!m.archived && (
               <button
                 className="btn-ghost"
                 disabled={busy}
                 onClick={async () => {
                   if (
-                    await confirm('مسابقه لغو و از فهرست حذف شود؟ به شرکت‌کنندگان اطلاع داده می‌شود.')
+                    await confirm(
+                      m.status === 'drawn'
+                        ? 'این مسابقه از فهرست کاربران بایگانی می‌شود. سوابق برندگان و جایزه‌ها حفظ می‌شوند.'
+                        : 'مسابقه لغو و از فهرست کاربران بایگانی شود؟ شرکت‌کنندگان پیام لغو دریافت می‌کنند.',
+                    )
                   )
                     void run(() => client.delete(url));
                 }}
               >
                 <FiTrash2 />
-                حذف مسابقه
+                {m.status === 'drawn' ? 'بایگانی مسابقه' : 'لغو و حذف از فهرست'}
               </button>
+            )}
+            {m.archived && (
+              <p className="text-sm text-dark-400">از فهرست کاربران بایگانی شده است</p>
             )}
           </article>
         );

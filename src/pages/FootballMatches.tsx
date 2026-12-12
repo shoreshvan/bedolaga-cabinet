@@ -36,7 +36,7 @@ function MatchCard({ m }: { m: Match }) {
   const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
   return (
-    <article className="football-actions space-y-3 border-b border-dark-700 px-2 py-4">
+    <article className="football-actions card space-y-3 border border-dark-700 p-4 shadow-lg shadow-black/10">
       <header className="space-y-1">
         <h3 className="text-lg font-bold">{m.title || teams.map((t) => t.name).join(' ـ ')}</h3>
         <time className="text-sm text-dark-400">

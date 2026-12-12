@@ -67,6 +67,9 @@ const SavedCards = lazyWithRetry(() => import('./pages/SavedCards'));
 const Referral = lazyWithRetry(() => import('./pages/Referral'));
 const Support = lazyWithRetry(() => import('./pages/Support'));
 const Profile = lazyWithRetry(() => import('./pages/Profile'));
+const FootballMatches = lazyWithRetry(async () => ({
+  default: (await import('./pages/FootballMatches')).FootballMatchPage,
+}));
 const Contests = lazyWithRetry(() => import('./pages/Contests'));
 const Polls = lazyWithRetry(() => import('./pages/Polls'));
 const Info = lazyWithRetry(() => import('./pages/Info'));
@@ -547,6 +550,18 @@ function App() {
             <ProtectedRoute>
               <LazyPage>
                 <LinkTelegramCallback />
+              </LazyPage>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/contests/football/:matchId"
+          element={
+            <ProtectedRoute>
+              <LazyPage>
+                <main className="mx-auto max-w-xl space-y-3">
+                  <FootballMatches />
+                </main>
               </LazyPage>
             </ProtectedRoute>
           }

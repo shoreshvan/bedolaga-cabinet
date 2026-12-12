@@ -1,9 +1,10 @@
+import FootballScoreboard from './FootballScoreboard';
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FiEdit2, FiLock, FiPlus, FiSave, FiSlash, FiTrash2, FiAward, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import client from '../api/client';
-import { Badge, TeamPicker, type Catalog, type Match } from './footballTeams';
+import { TeamPicker, type Catalog, type Match } from './footballTeams';
 interface AnnouncementInfo {
   text: string;
   channel: string | null;
@@ -180,7 +181,7 @@ export default function AdminFootball() {
     );
   }
   return (
-    <main dir="rtl" className="space-y-5">
+    <main dir="rtl" className="football-actions mx-auto max-w-3xl space-y-5">
       <h1 className="text-2xl font-bold">مدیریت پیش‌بینی فوتبال</h1>
       {matches.isError ? (
         <p role="alert">بخش فوتبال در دسترس نیست.</p>
@@ -339,11 +340,10 @@ export default function AdminFootball() {
                       : 'ثبت پیش‌بینی بسته است'}
               </p>
             </header>
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge badge={m.home_badge} />
-              {m.home_team} ـ <Badge badge={m.away_badge} />
-              {m.away_team}
-            </div>
+            <FootballScoreboard
+              match={m}
+              form={m.status === 'open' ? `football-result-${m.id}` : undefined}
+            />
             {editing === m.id && (
               <form
                 className="space-y-2"
@@ -378,59 +378,69 @@ export default function AdminFootball() {
             )}
             {m.status === 'open' && (
               <>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className="btn-secondary"
-                    disabled={busy}
-                    onClick={() => setEditing(m.id)}
-                  >
-                    <FiEdit2 />
-                    ویرایش نام
-                  </button>
-                  {m.can_predict && (
+                <details>
+                  <summary className="cursor-pointer py-2 text-sm text-accent-400">
+                    مدیریت مسابقه
+                  </summary>
+                  <div className="flex flex-wrap gap-2">
                     <button
                       className="btn-secondary"
                       disabled={busy}
-                      onClick={() => {
-                        setDetail(m);
-                        setType(m.prize_type);
-                        setFormVersion((v) => v + 1);
-                        document.getElementById('football-details')?.scrollIntoView();
-                      }}
+                      onClick={() => setEditing(m.id)}
                     >
                       <FiEdit2 />
-                      ویرایش مشخصات
+                      ویرایش نام
                     </button>
-                  )}
-                  <button
-                    className="btn-secondary"
-                    disabled={busy || !m.can_predict}
-                    onClick={async () => {
-                      if (await confirm('ثبت و ویرایش پیش‌بینی‌ها بسته شود؟'))
-                        void run(() => client.post(`${url}/close`));
-                    }}
-                  >
-                    <FiLock />
-                    بستن پیش‌بینی
-                  </button>
-                  <button
-                    className="btn-danger"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (await confirm('مسابقه بدون قرعه‌کشی لغو شود؟'))
-                        void run(() => client.post(`${url}/void`));
-                    }}
-                  >
-                    <FiSlash />
-                    لغو مسابقه
-                  </button>
-                </div>
+                    {m.can_predict && (
+                      <button
+                        className="btn-secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          setDetail(m);
+                          setType(m.prize_type);
+                          setFormVersion((v) => v + 1);
+                          document.getElementById('football-details')?.scrollIntoView();
+                        }}
+                      >
+                        <FiEdit2 />
+                        ویرایش مشخصات
+                      </button>
+                    )}
+                    <button
+                      className="btn-secondary"
+                      disabled={busy || !m.can_predict}
+                      onClick={async () => {
+                        if (await confirm('ثبت و ویرایش پیش‌بینی‌ها بسته شود؟'))
+                          void run(() => client.post(`${url}/close`));
+                      }}
+                    >
+                      <FiLock />
+                      بستن پیش‌بینی
+                    </button>
+                    <button
+                      className="btn-danger"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await confirm('مسابقه بدون قرعه‌کشی لغو شود؟'))
+                          void run(() => client.post(`${url}/void`));
+                      }}
+                    >
+                      <FiSlash />
+                      لغو مسابقه
+                    </button>
+                  </div>
+                </details>
                 <form
+                  id={`football-result-${m.id}`}
                   className="grid grid-cols-2 gap-3 border-t border-dark-700 pt-4"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
-                    if (await confirm('نتیجه نهایی و قرعه‌کشی انجام شود؟'))
+                    if (
+                      await confirm(
+                        `نتیجه نهایی: ${m.home_team} ${f.get('home')}، ${m.away_team} ${f.get('away')}. قرعه‌کشی انجام شود؟`,
+                      )
+                    )
                       void run(() =>
                         client.post(`${url}/result`, {
                           home_goals: Number(f.get('home')),
@@ -439,16 +449,8 @@ export default function AdminFootball() {
                       );
                   }}
                 >
-                  <label>
-                    گل {m.home_team}
-                    <input className="input" name="home" type="number" min={0} max={99} required />
-                  </label>
-                  <label>
-                    گل {m.away_team}
-                    <input className="input" name="away" type="number" min={0} max={99} required />
-                  </label>
                   <button
-                    className="btn-primary col-span-2"
+                    className="btn-primary justify-self-start col-span-2"
                     disabled={busy || Date.parse(m.starts_at) > Date.now()}
                   >
                     <FiAward />
@@ -457,11 +459,7 @@ export default function AdminFootball() {
                 </form>
               </>
             )}
-            {m.status === 'drawn' ? (
-              <p>
-                نتیجهٔ نهایی {m.home_team} {m.home_goals} ـ {m.away_goals} {m.away_team}
-              </p>
-            ) : (
+            {m.status !== 'drawn' && (
               <button
                 className="btn-ghost"
                 disabled={busy}

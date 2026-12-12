@@ -1,3 +1,5 @@
+import { useParams, Link } from 'react-router';
+import FootballScoreboard from './FootballScoreboard';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
@@ -34,25 +36,19 @@ function MatchCard({ m }: { m: Match }) {
   const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
   return (
-    <article className="card space-y-4 p-4">
+    <article className="football-actions space-y-3 border-b border-dark-700 px-2 py-4">
       <header className="space-y-1">
         <h3 className="text-lg font-bold">{m.title || teams.map((t) => t.name).join(' ـ ')}</h3>
         <time className="text-sm text-dark-400">
           {new Date(m.starts_at).toLocaleString('fa-IR')}
         </time>
       </header>
-      <div className="grid grid-cols-2 gap-3">
-        {teams.map((t) => (
-          <div
-            key={t.id}
-            className="flex items-center justify-center gap-2 rounded-xl border border-dark-700 p-3"
-          >
-            <Badge badge={t.badge} />
-            {t.name}
-          </div>
-        ))}
-      </div>
-      <p>
+      <FootballScoreboard
+        match={m}
+        form={editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined}
+        prediction={m.prediction_mode === 'exact' ? m.choice : null}
+      />
+      <p className="text-sm text-dark-400">
         {m.max_winners} برنده · هر نفر {m.prize_value}{' '}
         {m.prize_type === 'subscription'
           ? 'روز اشتراک هدیه'
@@ -60,29 +56,16 @@ function MatchCard({ m }: { m: Match }) {
             ? 'روز اضافه'
             : 'گیگابایت'}
       </p>
-      {m.choice && (
+      {m.choice && m.prediction_mode !== 'exact' && (
         <p className="flex items-center gap-2">
           <FiCheck />
           پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
         </p>
       )}
-      {can && m.choice && !editing && (
-        <button
-          className="btn-ghost text-error-400"
-          disabled={withdraw.isPending}
-          onClick={async () => {
-            if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
-              withdraw.mutate();
-          }}
-        >
-          <FiX />
-          انصراف از مسابقه
-        </button>
-      )}
       {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
       {m.status === 'drawn' ? (
         <p>
-          نتیجهٔ نهایی {m.home_team} {m.home_goals} ـ {m.away_goals} {m.away_team}{' '}
+          {' '}
           {m.is_winner
             ? m.reward_status === 'delivered'
               ? '· جایزه تحویل شد'
@@ -94,21 +77,37 @@ function MatchCard({ m }: { m: Match }) {
       ) : !can ? (
         <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
       ) : !editing ? (
-        <button
-          className="btn-primary w-full"
-          disabled={withdraw.isPending}
-          onClick={() => {
-            pick.reset();
-            setOriginal(m.choice);
-            setChoice(m.choice ?? '');
-            setEditing(true);
-          }}
-        >
-          <FiEdit2 />
-          {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className="btn-primary"
+            disabled={withdraw.isPending}
+            onClick={() => {
+              pick.reset();
+              setOriginal(m.choice);
+              setChoice(m.choice ?? '');
+              setEditing(true);
+            }}
+          >
+            <FiEdit2 />
+            {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
+          </button>
+          {can && m.choice && !editing && (
+            <button
+              className="btn-ghost text-error-400"
+              disabled={withdraw.isPending}
+              onClick={async () => {
+                if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
+                  withdraw.mutate();
+              }}
+            >
+              <FiX />
+              انصراف از مسابقه
+            </button>
+          )}
+        </div>
       ) : (
         <form
+          id={`football-pick-${m.id}`}
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -121,24 +120,7 @@ function MatchCard({ m }: { m: Match }) {
           }}
         >
           <h4 className="font-semibold">{m.choice ? 'ویرایش پیش‌بینی ثبت‌شده' : 'پیش‌بینی جدید'}</h4>
-          {m.prediction_mode === 'exact' ? (
-            <div className="grid grid-cols-2 gap-3">
-              {teams.map((t, i) => (
-                <label key={t.id}>
-                  گل {t.name}
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    max={99}
-                    name={t.id}
-                    required
-                    defaultValue={m.choice?.split('-')[i] ?? ''}
-                  />
-                </label>
-              ))}
-            </div>
-          ) : (
+          {m.prediction_mode !== 'exact' && (
             <div className="flex flex-wrap gap-2">
               {[teams[0], { id: 'draw', name: 'مساوی', badge: null }, teams[1]].map((t) => (
                 <button
@@ -178,6 +160,7 @@ function MatchCard({ m }: { m: Match }) {
   );
 }
 export default function FootballMatches({ showEmpty = false }: { showEmpty?: boolean }) {
+  const { matchId } = useParams();
   const alerts = useQuery({
     queryKey: ['football-alerts'],
     queryFn: async () =>
@@ -189,8 +172,10 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
     onSuccess: () => alerts.refetch(),
   });
   const q = useQuery({
-    queryKey: ['football-matches'],
-    queryFn: async () => (await client.get<Match[]>('/cabinet/football/matches')).data,
+    queryKey: matchId ? ['football-matches', matchId] : ['football-matches'],
+    queryFn: async () =>
+      (await client.get<Match[]>('/cabinet/football/matches', { params: { match_id: matchId } }))
+        .data,
     retry: false,
     refetchInterval: 30000,
   });
@@ -200,6 +185,11 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
     ) : null;
   return (
     <section dir="rtl" className="contents">
+      {matchId && (
+        <Link className="btn-ghost" to="/contests">
+          همهٔ مسابقه‌ها
+        </Link>
+      )}
       <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <GamepadIcon className="h-5 w-5 text-accent-400" />
@@ -208,7 +198,7 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
         {alerts.data?.available && (
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-ghost !px-2 !py-1 !text-xs"
             disabled={changeAlerts.isPending}
             onClick={() => changeAlerts.mutate(!alerts.data.enabled)}
           >
@@ -223,9 +213,15 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
           ? 'دریافت مسابقه‌ها ناموفق بود.'
           : !q.data?.length
             ? showEmpty
-              ? 'هنوز مسابقه‌ای ثبت نشده است.'
+              ? matchId
+                ? 'این مسابقه در دسترس نیست.'
+                : 'هنوز مسابقه‌ای ثبت نشده است.'
               : null
             : q.data.map((m) => <MatchCard key={m.id} m={m} />)}
     </section>
   );
+}
+
+export function FootballMatchPage() {
+  return <FootballMatches showEmpty />;
 }

@@ -19,12 +19,12 @@ function Goals({
   return (
     <div
       dir="ltr"
-      className="inline-flex max-w-full items-center rounded-xl border border-dark-600"
+      className="inline-flex items-center rounded-lg border border-dark-600 bg-dark-950/40"
     >
       <button
         type="button"
-        className="grid h-10 w-8 place-items-center text-dark-400 disabled:opacity-30"
-        aria-label={`کم کردن گل ${team}`}
+        className="grid h-9 w-8 place-items-center text-dark-400 disabled:opacity-30"
+        aria-label={'کم کردن گل ' + team}
         disabled={!Number(value)}
         onClick={() => change(-1)}
       >
@@ -32,8 +32,8 @@ function Goals({
       </button>
       <input
         dir="ltr"
-        className="w-8 min-w-0 bg-transparent text-center text-lg font-bold tabular-nums"
-        aria-label={`تعداد گل ${team}`}
+        className="w-8 bg-transparent text-center text-base font-bold tabular-nums"
+        aria-label={'تعداد گل ' + team}
         name={name}
         form={form}
         type="text"
@@ -51,8 +51,8 @@ function Goals({
       />
       <button
         type="button"
-        className="grid h-10 w-8 place-items-center text-accent-400 disabled:opacity-30"
-        aria-label={`افزودن گل ${team}`}
+        className="grid h-9 w-8 place-items-center text-accent-400 disabled:opacity-30"
+        aria-label={'افزودن گل ' + team}
         disabled={Number(value) >= 99}
         onClick={() => change(1)}
       >
@@ -71,46 +71,84 @@ export default function FootballScoreboard({
   form?: string;
   prediction?: string | null;
 }) {
-  const scores = prediction?.split('-');
+  const [home, away] = prediction?.split('-') ?? [];
+  const teams = [
+    {
+      side: 'home' as const,
+      name: m.home_team,
+      badge: m.home_badge,
+      score: m.home_goals,
+      predicted: home,
+    },
+    {
+      side: 'away' as const,
+      name: m.away_team,
+      badge: m.away_badge,
+      score: m.away_goals,
+      predicted: away,
+    },
+  ];
   return (
-    <div dir="rtl" className="grid grid-cols-2 items-start gap-x-4 gap-y-2 py-2 text-center">
-      {(['home', 'away'] as const).map((side, i) => {
-        const team = side === 'home' ? m.home_team : m.away_team;
-        const badge = side === 'home' ? m.home_badge : m.away_badge;
-        return (
+    <div className="football-scoreboard rounded-xl bg-dark-950/45 px-2 py-3">
+      <div
+        dir="rtl"
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-center"
+      >
+        {teams.map((team) => (
           <div
-            key={side}
-            className="row-span-2 grid min-w-0 grid-rows-subgrid justify-items-center gap-2"
+            key={team.side}
+            className={
+              'min-w-0 ' +
+              (team.side === 'home' ? 'col-start-3 row-start-1' : 'col-start-1 row-start-1')
+            }
           >
-            <div className="flex min-w-0 flex-col items-center gap-1.5">
-              <span className="grid h-14 w-14 place-items-center [&>img]:h-full [&>img]:w-full">
-                <Badge badge={badge} />
+            <div className="flex min-w-0 flex-col items-center gap-1">
+              <span className="grid h-8 w-8 place-items-center [&>img]:!h-7 [&>img]:!w-7">
+                <Badge badge={team.badge} />
               </span>
-              <bdi className="break-words text-sm font-semibold">{team}</bdi>
-            </div>
-            <div className="space-y-1">
+              <bdi className="max-w-full truncate text-xs font-medium sm:text-sm">{team.name}</bdi>
               {form ? (
-                <Goals name={side} team={team} form={form} initial={scores?.[i] ?? ''} />
+                <Goals
+                  name={team.side}
+                  team={team.name}
+                  form={form}
+                  initial={team.predicted ?? ''}
+                />
               ) : (
-                scores && (
-                  <p className="text-sm text-dark-400">
-                    پیش‌بینی شما{' '}
-                    <strong className="text-lg text-accent-400">
-                      {Number(scores[i]).toLocaleString('fa-IR')}
-                    </strong>
-                  </p>
+                team.predicted !== undefined &&
+                team.predicted !== null && (
+                  <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-xs text-accent-300">
+                    پیش‌بینی {Number(team.predicted).toLocaleString('fa-IR')}
+                  </span>
                 )
               )}
               {m.status === 'drawn' && (
-                <p className="text-sm">
-                  نتیجهٔ نهایی{' '}
-                  <b>{(side === 'home' ? m.home_goals : m.away_goals)?.toLocaleString('fa-IR')}</b>
-                </p>
+                <span className="rounded-full bg-dark-800 px-2 py-0.5 text-xs text-dark-300">
+                  نهایی {team.score?.toLocaleString('fa-IR')}
+                </span>
               )}
             </div>
           </div>
-        );
-      })}
+        ))}
+        <div className="col-start-2 row-start-1 flex min-w-[2rem] flex-col items-center justify-center">
+          {m.status === 'drawn' ? (
+            <strong
+              dir="ltr"
+              className="whitespace-nowrap text-lg font-bold tabular-nums text-accent-300"
+            >
+              {m.home_goals} <span className="text-dark-500">:</span> {m.away_goals}
+            </strong>
+          ) : (
+            <span className="text-sm text-dark-500">VS</span>
+          )}
+        </div>
+      </div>
+      {prediction && (
+        <p className="mt-2 text-center text-[11px] text-dark-400">پیش‌بینی ثبت‌شدهٔ شما</p>
+      )}
+      {m.status === 'drawn' && (
+        <p className="mt-2 text-center text-[11px] text-dark-400">نتیجهٔ نهایی مسابقه</p>
+      )}
     </div>
   );
 }

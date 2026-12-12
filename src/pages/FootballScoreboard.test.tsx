@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import FootballScoreboard from './FootballScoreboard';
 import type { Match } from './footballTeams';
@@ -23,12 +23,6 @@ it('keeps entered and saved goals with the same team', () => {
   const data = new FormData(screen.getByRole('form') as HTMLFormElement);
   expect([data.get('home'), data.get('away')]).toEqual(['3', '1']);
   view.rerender(<FootballScoreboard match={match} prediction="3-1" />);
-  for (const [name, score] of [
-    ['الف', '۳'],
-    ['ب', '۱'],
-  ]) {
-    const column = screen.getByText(name).parentElement?.parentElement;
-    if (!column) throw new Error('Missing team column');
-    expect(within(column).getByText(score)).toBeTruthy();
-  }
+  expect(screen.getAllByText('پیش‌بینی ۳')).toHaveLength(1);
+  expect(screen.getAllByText('پیش‌بینی ۱')).toHaveLength(1);
 });

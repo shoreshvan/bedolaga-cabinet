@@ -119,6 +119,9 @@ export default function AdminFootball() {
     retry: false,
     refetchInterval: 30000,
   });
+  const matchLoadError = matches.error as {
+    response?: { status?: number; data?: { detail?: string } };
+  } | null;
   const clubs = useQuery({
     queryKey: ['football-clubs'],
     queryFn: async () => (await client.get<Catalog>('/cabinet/football/admin/clubs')).data,
@@ -194,139 +197,142 @@ export default function AdminFootball() {
   return (
     <main dir="rtl" className="football-actions mx-auto max-w-3xl space-y-5">
       <h1 className="text-2xl font-bold">مدیریت پیش‌بینی فوتبال</h1>
-      {matches.isError ? (
-        <p role="alert">بخش فوتبال در دسترس نیست.</p>
-      ) : (
-        <form
-          id="football-details"
-          key={formVersion}
-          onSubmit={create}
-          className="card space-y-4 p-5"
-        >
-          <h2 className="font-bold">{detail ? 'ویرایش مشخصات مسابقه' : 'مسابقهٔ جدید'}</h2>
-          <label className="block">
-            نام مسابقه
+      {matches.isError && (
+        <p role="alert" className="card border-error-500/30 bg-error-500/10 p-3 text-error-300">
+          دریافت فهرست مسابقه‌ها ناموفق بود
+          {matchLoadError?.response?.data?.detail
+            ? `: ${matchLoadError.response.data.detail}`
+            : matchLoadError?.response?.status
+              ? ` (HTTP ${matchLoadError.response.status})`
+              : ''}
+          . فرم ساخت مسابقه همچنان در دسترس است.
+        </p>
+      )}
+      <form
+        id="football-details"
+        key={formVersion}
+        onSubmit={create}
+        className="card space-y-4 p-5"
+      >
+        <h2 className="font-bold">{detail ? 'ویرایش مشخصات مسابقه' : 'ساخت مسابقهٔ جدید'}</h2>
+        <label className="block">
+          نام مسابقه
+          <input
+            required
+            className="input"
+            name="title"
+            defaultValue={detail?.title ?? ''}
+            maxLength={256}
+            placeholder="مثلاً فینال جام حذفی"
+          />
+        </label>
+        {clubs.isError && (
+          <p role="alert">
+            دریافت فهرست باشگاه‌ها ناموفق بود.{' '}
+            <button type="button" className="btn-ghost" onClick={() => void clubs.refetch()}>
+              تلاش مجدد
+            </button>
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TeamPicker
+            side="home"
+            initialName={detail?.home_team}
+            initialBadge={detail?.home_badge ?? ''}
+            label="تیم اول (میزبان)"
+            catalog={clubs.data}
+          />
+          <TeamPicker
+            side="away"
+            initialName={detail?.away_team}
+            initialBadge={detail?.away_badge ?? ''}
+            label="تیم دوم (مهمان)"
+            catalog={clubs.data}
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>
+            زمان شروع محلی
             <input
               required
               className="input"
-              name="title"
-              defaultValue={detail?.title ?? ''}
-              maxLength={256}
-              placeholder="مثلاً فینال جام حذفی"
+              name="start"
+              defaultValue={localStart}
+              type="datetime-local"
             />
           </label>
-          {clubs.isError && (
-            <p role="alert">
-              دریافت فهرست باشگاه‌ها ناموفق بود.{' '}
-              <button type="button" className="btn-ghost" onClick={() => void clubs.refetch()}>
-                تلاش مجدد
-              </button>
-            </p>
+          <label>
+            نوع پیش‌بینی
+            <select className="input" name="mode" defaultValue={detail?.prediction_mode ?? 'exact'}>
+              <option value="exact">نتیجهٔ دقیق</option>
+              <option value="outcome">برد یا مساوی</option>
+            </select>
+          </label>
+          <label>
+            جایزه
+            <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="days">روز اضافه</option>
+              <option value="traffic">حجم اضافه</option>
+              <option value="subscription">اشتراک هدیه</option>
+            </select>
+          </label>
+          {type === 'subscription' && (
+            <label>
+              شناسهٔ تعرفهٔ غیرروزانه
+              <input
+                required
+                name="tariff"
+                defaultValue={detail?.gift_tariff_id ?? ''}
+                type="number"
+                min={1}
+                className="input"
+              />
+            </label>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TeamPicker
-              side="home"
-              initialName={detail?.home_team}
-              initialBadge={detail?.home_badge ?? ''}
-              label="تیم اول (میزبان)"
-              catalog={clubs.data}
+          <label>
+            {type === 'traffic' ? 'گیگابایت برای هر برنده' : 'روز برای هر برنده'}
+            <input
+              required
+              className="input"
+              type="number"
+              min={1}
+              max={10000}
+              name="value"
+              defaultValue={detail?.prize_value}
             />
-            <TeamPicker
-              side="away"
-              initialName={detail?.away_team}
-              initialBadge={detail?.away_badge ?? ''}
-              label="تیم دوم (مهمان)"
-              catalog={clubs.data}
+          </label>
+          <label>
+            حداکثر تعداد برنده
+            <input
+              required
+              className="input"
+              type="number"
+              min={1}
+              max={10000}
+              name="winners"
+              defaultValue={detail?.max_winners}
             />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>
-              زمان شروع محلی
-              <input
-                required
-                className="input"
-                name="start"
-                defaultValue={localStart}
-                type="datetime-local"
-              />
-            </label>
-            <label>
-              نوع پیش‌بینی
-              <select
-                className="input"
-                name="mode"
-                defaultValue={detail?.prediction_mode ?? 'exact'}
-              >
-                <option value="exact">نتیجهٔ دقیق</option>
-                <option value="outcome">برد یا مساوی</option>
-              </select>
-            </label>
-            <label>
-              جایزه
-              <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
-                <option value="days">روز اضافه</option>
-                <option value="traffic">حجم اضافه</option>
-                <option value="subscription">اشتراک هدیه</option>
-              </select>
-            </label>
-            {type === 'subscription' && (
-              <label>
-                شناسهٔ تعرفهٔ غیرروزانه
-                <input
-                  required
-                  name="tariff"
-                  defaultValue={detail?.gift_tariff_id ?? ''}
-                  type="number"
-                  min={1}
-                  className="input"
-                />
-              </label>
-            )}
-            <label>
-              {type === 'traffic' ? 'گیگابایت برای هر برنده' : 'روز برای هر برنده'}
-              <input
-                required
-                className="input"
-                type="number"
-                min={1}
-                max={10000}
-                name="value"
-                defaultValue={detail?.prize_value}
-              />
-            </label>
-            <label>
-              حداکثر تعداد برنده
-              <input
-                required
-                className="input"
-                type="number"
-                min={1}
-                max={10000}
-                name="winners"
-                defaultValue={detail?.max_winners}
-              />
-            </label>
-          </div>
-          <button disabled={busy || matches.isLoading} className="btn-primary">
-            {detail ? <FiSave /> : <FiPlus />}
-            {detail ? 'ذخیرهٔ تغییرات' : 'ثبت مسابقه'}
+          </label>
+        </div>
+        <button disabled={busy || matches.isLoading} className="btn-primary">
+          {detail ? <FiSave /> : <FiPlus />}
+          {detail ? 'ذخیرهٔ تغییرات' : 'ثبت مسابقه'}
+        </button>
+        {detail && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              setDetail(null);
+              setFormVersion((v) => v + 1);
+              setType('days');
+            }}
+          >
+            <FiX />
+            انصراف
           </button>
-          {detail && (
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => {
-                setDetail(null);
-                setFormVersion((v) => v + 1);
-                setType('days');
-              }}
-            >
-              <FiX />
-              انصراف
-            </button>
-          )}
-        </form>
-      )}
+        )}
+      </form>
       <p role="status">{notice}</p>
       {preview !== null && (
         <Announcement key={preview} id={preview} onClose={() => setPreview(null)} />
@@ -334,7 +340,10 @@ export default function AdminFootball() {
       {matches.data?.map((m) => {
         const url = `${base}/${m.id}`;
         return (
-          <article key={m.id} className="card space-y-4 p-5">
+          <article
+            key={m.id}
+            className="relative space-y-4 overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-5 shadow-xl shadow-black/20"
+          >
             <header>
               <button type="button" className="btn-secondary" onClick={() => setPreview(m.id)}>
                 📣 اعلان مسابقه
@@ -496,6 +505,11 @@ export default function AdminFootball() {
           </article>
         );
       })}
+      {!matches.isLoading && !matches.isError && matches.data?.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-dark-700 bg-dark-900/60 p-6 text-center text-dark-400">
+          هنوز مسابقه‌ای ساخته نشده است.
+        </p>
+      )}
     </main>
   );
 }

@@ -36,7 +36,7 @@ function MatchCard({ m }: { m: Match }) {
   const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
   return (
-    <article className="football-actions card space-y-3 border border-dark-700 p-4 shadow-lg shadow-black/10">
+    <article className="football-actions relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-4 shadow-xl shadow-black/20 transition-colors hover:border-dark-600">
       <header className="space-y-1">
         <h3 className="text-lg font-bold">{m.title || teams.map((t) => t.name).join(' ـ ')}</h3>
         <time className="text-sm text-dark-400">
@@ -65,7 +65,7 @@ function MatchCard({ m }: { m: Match }) {
       {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
       {m.status === 'drawn' ? (
         m.is_winner ? (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+          <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200 light:border-champagne-400/70 light:bg-champagne-200/70 light:text-champagne-900">
             <FiAward className="h-5 w-5 shrink-0" />
             <span>
               برنده شدید

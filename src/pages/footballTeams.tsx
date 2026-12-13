@@ -10,6 +10,7 @@ export interface Match {
   starts_at: string;
   status: string;
   participant_count?: number;
+  winner_count?: number;
   archived: boolean;
   entries_closed: boolean;
   can_predict: boolean;

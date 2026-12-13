@@ -42,7 +42,6 @@ function MatchCard({ m }: { m: Match }) {
   ];
   const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
-  const startsAt = new Date(m.starts_at);
   const prize =
     m.prize_type === 'subscription'
       ? 'اشتراک هدیه'
@@ -50,136 +49,132 @@ function MatchCard({ m }: { m: Match }) {
         ? `${m.prize_value.toLocaleString('fa-IR')} روز اضافه برای هر نفر`
         : `${m.prize_value.toLocaleString('fa-IR')} گیگابایت برای هر نفر`;
   return (
-    <article className="football-actions relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-4 shadow-xl shadow-black/20 transition-colors hover:border-dark-600">
-      <header className="mb-3 space-y-2 text-center">
-        <h3 className="mx-auto rounded-xl border border-dark-700/80 bg-dark-950/60 px-3 py-2 text-center text-lg font-bold">
-          {m.title || teams.map((t) => t.name).join(' ـ ')}
-        </h3>
-        <time className="flex flex-col items-center text-sm text-dark-400">
-          <span>{startsAt.toLocaleDateString('fa-IR')}</span>
-          <span>
-            {startsAt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
-          </span>
-        </time>
-      </header>
-      <FootballScoreboard
-        match={m}
-        form={editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined}
-        prediction={m.prediction_mode === 'exact' ? m.choice : null}
-      />
-      <div className="my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm">
-        <p>
-          <span className="text-dark-400">برنده:</span>{' '}
-          <b>{m.max_winners.toLocaleString('fa-IR')} نفر</b>
-        </p>
-        <p>
-          <span className="text-dark-400">جایزه:</span> <b>{prize}</b>
-        </p>
-      </div>
-      {m.choice && m.prediction_mode !== 'exact' && (
-        <p className="flex items-center gap-2">
-          <FiCheck />
-          پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
-        </p>
-      )}
-      {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
-      {m.status === 'drawn' ? (
-        m.is_winner ? (
-          <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200 light:border-champagne-400/70 light:bg-champagne-200/70 light:text-champagne-900">
-            <FiAward className="h-5 w-5 shrink-0" />
-            <span>
-              برنده شدید
-              {m.reward_status === 'delivered'
-                ? ' · جایزه تحویل شد'
-                : ' · جایزه در انتظار تحویل است'}
-            </span>
-          </div>
-        ) : m.choice ? (
-          <p className="text-sm text-dark-400">این بار برنده نشدید.</p>
-        ) : null
-      ) : !can ? (
-        <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
-      ) : !editing ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            className="btn-primary"
-            disabled={withdraw.isPending}
-            onClick={() => {
-              pick.reset();
-              setOriginal(m.choice);
-              setChoice(m.choice ?? '');
-              setEditing(true);
-            }}
-          >
-            <FiEdit2 />
-            {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
-          </button>
-          {can && m.choice && !editing && (
-            <button
-              className="btn-ghost text-error-400"
-              disabled={withdraw.isPending}
-              onClick={async () => {
-                if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
-                  withdraw.mutate();
-              }}
-            >
-              <FiX />
-              انصراف از مسابقه
-            </button>
-          )}
+    <div className="space-y-2">
+      <h3 className="text-center text-base font-bold text-dark-50 sm:text-lg light:text-champagne-900">
+        {m.title || teams.map((t) => t.name).join(' ـ ')}
+      </h3>
+      <article className="football-actions relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-4 shadow-xl shadow-black/20 transition-colors hover:border-dark-600 light:border-champagne-300/60 light:from-champagne-100/70 light:via-champagne-100/70 light:to-champagne-200/50 light:shadow-champagne-950/5">
+        <FootballScoreboard
+          match={m}
+          form={
+            editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined
+          }
+          prediction={m.prediction_mode === 'exact' ? m.choice : null}
+        />
+        <div className="my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm light:border-champagne-300/60 light:bg-champagne-200/40">
+          <p>
+            <span className="text-dark-400 light:text-champagne-700">برنده:</span>{' '}
+            <b>{m.max_winners.toLocaleString('fa-IR')} نفر</b>
+          </p>
+          <p>
+            <span className="text-dark-400 light:text-champagne-700">جایزه:</span> <b>{prize}</b>
+          </p>
         </div>
-      ) : (
-        <form
-          id={`football-pick-${m.id}`}
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            pick.mutate(
-              m.prediction_mode === 'exact'
-                ? `${String(f.get('home'))}-${String(f.get('away'))}`
-                : choice,
-            );
-          }}
-        >
-          <h4 className="font-semibold">{m.choice ? 'ویرایش پیش‌بینی ثبت‌شده' : 'پیش‌بینی جدید'}</h4>
-          {m.prediction_mode !== 'exact' && (
-            <div className="flex flex-wrap gap-2">
-              {[teams[0], { id: 'draw', name: 'مساوی', badge: null }, teams[1]].map((t) => (
-                <button
-                  type="button"
-                  className={choice === t.id ? 'btn-primary' : 'btn-secondary'}
-                  aria-pressed={choice === t.id}
-                  key={t.id}
-                  onClick={() => setChoice(t.id)}
-                >
-                  {t.badge && <Badge badge={t.badge} />} {t.name}
-                </button>
-              ))}
+        {m.choice && m.prediction_mode !== 'exact' && (
+          <p className="flex items-center gap-2">
+            <FiCheck />
+            پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
+          </p>
+        )}
+        {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
+        {m.status === 'drawn' ? (
+          m.is_winner ? (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200 light:border-champagne-400/70 light:bg-champagne-200/70 light:text-champagne-900">
+              <FiAward className="h-5 w-5 shrink-0" />
+              <span>
+                برنده شدید
+                {m.reward_status === 'delivered'
+                  ? ' · جایزه تحویل شد'
+                  : ' · جایزه در انتظار تحویل است'}
+              </span>
             </div>
-          )}
-          <div className="flex gap-2">
+          ) : m.choice ? (
+            <p className="text-sm text-dark-400">این بار برنده نشدید.</p>
+          ) : null
+        ) : !can ? (
+          <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
+        ) : !editing ? (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               className="btn-primary"
-              disabled={pick.isPending || (m.prediction_mode !== 'exact' && !choice)}
+              disabled={withdraw.isPending}
+              onClick={() => {
+                pick.reset();
+                setOriginal(m.choice);
+                setChoice(m.choice ?? '');
+                setEditing(true);
+              }}
             >
-              <FiSave />
-              {m.choice ? 'ذخیرهٔ تغییرات' : 'تأیید پیش‌بینی'}
+              <FiEdit2 />
+              {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
             </button>
-            <button
-              type="button"
-              disabled={pick.isPending}
-              className="btn-ghost"
-              onClick={() => setEditing(false)}
-            >
-              <FiX />
-              بستن ویرایش
-            </button>
+            {can && m.choice && !editing && (
+              <button
+                className="btn-ghost text-error-400"
+                disabled={withdraw.isPending}
+                onClick={async () => {
+                  if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
+                    withdraw.mutate();
+                }}
+              >
+                <FiX />
+                انصراف از مسابقه
+              </button>
+            )}
           </div>
-        </form>
-      )}
-      {pick.isError && <p role="alert">ثبت نشد. پیش‌بینی فعلی و مهلت مسابقه را بررسی کنید.</p>}
-    </article>
+        ) : (
+          <form
+            id={`football-pick-${m.id}`}
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              pick.mutate(
+                m.prediction_mode === 'exact'
+                  ? `${String(f.get('home'))}-${String(f.get('away'))}`
+                  : choice,
+              );
+            }}
+          >
+            <h4 className="font-semibold">{m.choice ? 'ویرایش پیش‌بینی ثبت‌شده' : 'پیش‌بینی جدید'}</h4>
+            {m.prediction_mode !== 'exact' && (
+              <div className="flex flex-wrap gap-2">
+                {[teams[0], { id: 'draw', name: 'مساوی', badge: null }, teams[1]].map((t) => (
+                  <button
+                    type="button"
+                    className={choice === t.id ? 'btn-primary' : 'btn-secondary'}
+                    aria-pressed={choice === t.id}
+                    key={t.id}
+                    onClick={() => setChoice(t.id)}
+                  >
+                    {t.badge && <Badge badge={t.badge} />} {t.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                className="btn-primary"
+                disabled={pick.isPending || (m.prediction_mode !== 'exact' && !choice)}
+              >
+                <FiSave />
+                {m.choice ? 'ذخیرهٔ تغییرات' : 'تأیید پیش‌بینی'}
+              </button>
+              <button
+                type="button"
+                disabled={pick.isPending}
+                className="btn-ghost"
+                onClick={() => setEditing(false)}
+              >
+                <FiX />
+                بستن ویرایش
+              </button>
+            </div>
+          </form>
+        )}
+        {pick.isError && <p role="alert">ثبت نشد. پیش‌بینی فعلی و مهلت مسابقه را بررسی کنید.</p>}
+      </article>
+    </div>
   );
 }
 export default function FootballMatches({ showEmpty = false }: { showEmpty?: boolean }) {

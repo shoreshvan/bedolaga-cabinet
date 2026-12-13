@@ -115,7 +115,15 @@ export default function AdminFootball() {
     : '';
   const matches = useQuery({
     queryKey: ['football-matches'],
-    queryFn: async () => (await client.get<Match[]>('/cabinet/football/admin/matches')).data,
+    queryFn: async () => {
+      try {
+        return (await client.get<Match[]>('/cabinet/football/admin/matches/list')).data;
+      } catch (error) {
+        const status = (error as { response?: { status?: number } }).response?.status;
+        if (status !== 404 && status !== 405) throw error;
+        return (await client.get<Match[]>('/cabinet/football/matches')).data;
+      }
+    },
     retry: false,
     refetchInterval: 30000,
   });

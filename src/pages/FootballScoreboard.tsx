@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { FiMinus, FiPlus } from 'react-icons/fi';
+import { useQuery } from '@tanstack/react-query';
+import { FiAward, FiChevronDown, FiMinus, FiPlus, FiUsers } from 'react-icons/fi';
+import client from '../api/client';
 import { Badge, type Match } from './footballTeams';
 
 function Goals({
@@ -113,14 +115,99 @@ function Countdown({ match }: { match: Match }) {
   );
 }
 
+interface PublicWinnerList {
+  items: { display_name: string }[];
+  total: number;
+}
+
+function WinnersPanel({ match }: { match: Match }) {
+  const [expanded, setExpanded] = useState(false);
+  const winners = useQuery({
+    queryKey: ['football-public-winners', match.id],
+    queryFn: async () =>
+      (await client.get<PublicWinnerList>('/cabinet/football/matches/' + match.id + '/winners'))
+        .data,
+    enabled: expanded && match.status === 'drawn',
+    retry: false,
+  });
+
+  return (
+    <section className="football-broadcast-panel football-broadcast-winners" dir="rtl">
+      <div className="football-broadcast-panel-heading">
+        <span className="flex items-center gap-2">
+          <FiAward aria-hidden />
+          برندگان
+        </span>
+        <b>{match.status === 'drawn' ? (match.winner_count ?? 0).toLocaleString('fa-IR') : '—'}</b>
+      </div>
+      {match.status !== 'drawn' ? (
+        <p className="football-broadcast-panel-empty">
+          پس از ثبت نتیجه و قرعه‌کشی نمایش داده می‌شوند.
+        </p>
+      ) : (
+        <details
+          className="football-winner-disclosure"
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+        >
+          <summary>
+            <span>مشاهدهٔ فهرست برندگان</span>
+            <FiChevronDown aria-hidden />
+          </summary>
+          {expanded && winners.isPending ? (
+            <p className="football-broadcast-panel-empty">در حال دریافت فهرست…</p>
+          ) : expanded && winners.isError ? (
+            <p className="football-winner-error" role="alert">
+              دریافت فهرست ممکن نشد.{' '}
+              <button type="button" onClick={() => void winners.refetch()}>
+                تلاش دوباره
+              </button>
+            </p>
+          ) : expanded && winners.data?.items.length ? (
+            <ol className="football-winner-list">
+              {winners.data.items.map((winner, index) => (
+                <li key={winner.display_name + '-' + index}>{winner.display_name}</li>
+              ))}
+            </ol>
+          ) : expanded ? (
+            <p className="football-broadcast-panel-empty">برای این مسابقه برنده‌ای ثبت نشده است.</p>
+          ) : null}
+        </details>
+      )}
+    </section>
+  );
+}
+
+function AnimatedPitch() {
+  return (
+    <div
+      className="football-live-pitch"
+      role="img"
+      aria-label="نمایش متحرک مسابقه تا ثبت نتیجه نهایی"
+    >
+      <span className="football-pitch-player football-pitch-player-blue" />
+      <span className="football-pitch-player football-pitch-player-blue football-pitch-player-blue-alt" />
+      <span className="football-pitch-player football-pitch-player-gold" />
+      <span className="football-pitch-player football-pitch-player-gold football-pitch-player-gold-alt" />
+      <span className="football-pitch-ball" aria-hidden="true">
+        ⚽
+      </span>
+      <span className="football-live-pitch-label">در انتظار نتیجه نهایی</span>
+    </div>
+  );
+}
+
 export default function FootballScoreboard({
   match: m,
   form,
   prediction,
+  predictionLabel,
+  variant = 'default',
 }: {
   match: Match;
   form?: string;
   prediction?: string | null;
+  predictionLabel?: string | null;
+  variant?: 'default' | 'broadcast';
 }) {
   const [home, away] = prediction?.split('-') ?? [];
   const teams = [
@@ -138,6 +225,104 @@ export default function FootballScoreboard({
     },
   ];
   const startsAt = new Date(m.starts_at);
+  if (variant === 'broadcast') {
+    const predictedScore = prediction?.match(/^\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\s*$/);
+    return (
+      <div className="football-scoreboard-cinematic">
+        <div className="football-broadcast-main" dir="ltr">
+          {teams.map((team) => (
+            <div
+              key={team.side}
+              className={'football-broadcast-team football-broadcast-team-' + team.side}
+              dir="rtl"
+            >
+              <span className="football-badge-frame">
+                <Badge badge={team.badge} />
+              </span>
+              <bdi>{team.name}</bdi>
+            </div>
+          ))}
+          <div className="football-broadcast-kickoff" dir="rtl">
+            <time dateTime={m.starts_at}>
+              <span>تاریخ برگزاری</span>
+              <b>{startsAt.toLocaleDateString('fa-IR')}</b>
+              <b>{startsAt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}</b>
+            </time>
+            {m.status !== 'void' && <Countdown match={m} />}
+          </div>
+          <div className="football-broadcast-center" aria-live="polite">
+            {m.status === 'drawn' ? (
+              <div className="football-final-score">
+                <span>نتیجه نهایی</span>
+                <strong dir="ltr">
+                  {m.home_goals?.toLocaleString('fa-IR') ?? '—'}
+                  <i>–</i>
+                  {m.away_goals?.toLocaleString('fa-IR') ?? '—'}
+                </strong>
+              </div>
+            ) : m.status === 'void' ? (
+              <span className="football-match-void">مسابقه لغو شد</span>
+            ) : (
+              <AnimatedPitch />
+            )}
+          </div>
+        </div>
+
+        <div className="football-broadcast-panels" dir="ltr">
+          <section className="football-broadcast-panel football-user-prediction" dir="rtl">
+            <div className="football-broadcast-panel-heading">
+              <span>پیش‌بینی شما</span>
+            </div>
+            {m.prediction_mode === 'exact' && predictedScore ? (
+              <strong className="football-broadcast-prediction-score" dir="ltr">
+                {Number(predictedScore[1]).toLocaleString('fa-IR')}
+                <i>–</i>
+                {Number(predictedScore[2]).toLocaleString('fa-IR')}
+              </strong>
+            ) : predictionLabel ? (
+              <strong className="football-broadcast-prediction-label">{predictionLabel}</strong>
+            ) : (
+              <p className="football-broadcast-panel-empty">هنوز پیش‌بینی ثبت نکرده‌اید.</p>
+            )}
+          </section>
+          <WinnersPanel match={m} />
+        </div>
+
+        <div className="football-broadcast-participants" dir="rtl">
+          <FiUsers aria-hidden />
+          <span>شرکت‌کنندگان</span>
+          <strong>{(m.participant_count ?? 0).toLocaleString('fa-IR')}</strong>
+          <span>نفر</span>
+        </div>
+
+        {form && (
+          <div className="mt-3 rounded-xl border border-white/10 bg-slate-950/45 p-3 light:border-champagne-300/70 light:bg-white/70">
+            <p className="mb-2 text-center text-xs font-semibold text-slate-200 light:text-champagne-800">
+              تعداد گل هر تیم
+            </p>
+            <div dir="ltr" className="grid grid-cols-2 gap-2">
+              {teams.map((team) => (
+                <div
+                  key={team.side}
+                  className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-white/10 bg-slate-950/40 p-2 light:border-champagne-300/70 light:bg-white/60"
+                >
+                  <bdi className="max-w-full truncate text-center text-xs text-slate-200 light:text-champagne-800">
+                    {team.name}
+                  </bdi>
+                  <Goals
+                    name={team.side}
+                    team={team.name}
+                    form={form}
+                    initial={team.predicted ?? ''}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="football-scoreboard rounded-xl bg-dark-950/45 px-2 py-3 light:bg-champagne-100/70">
       <div

@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router';
 import FootballScoreboard from './FootballScoreboard';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FiAward, FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
+import { FiAward, FiEdit2, FiSave, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
@@ -50,18 +50,20 @@ function MatchCard({ m }: { m: Match }) {
         : `${m.prize_value.toLocaleString('fa-IR')} گیگابایت برای هر نفر`;
   return (
     <div className="space-y-2">
-      <h3 className="text-center text-base font-bold text-dark-50 sm:text-lg light:text-champagne-900">
+      <h3 className="football-match-title text-center text-base font-bold text-dark-50 sm:text-lg light:text-champagne-900">
         {m.title || teams.map((t) => t.name).join(' ـ ')}
       </h3>
-      <article className="football-actions relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-4 shadow-xl shadow-black/20 transition-colors hover:border-dark-600 light:border-champagne-300/60 light:from-champagne-100/70 light:via-champagne-100/70 light:to-champagne-200/50 light:shadow-champagne-950/5">
+      <article className="football-actions football-user-match-card relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-3 shadow-xl shadow-black/20 transition-colors hover:border-dark-600 sm:p-4 light:border-champagne-300/60 light:from-champagne-100/70 light:via-champagne-100/70 light:to-champagne-200/50 light:shadow-champagne-950/5">
         <FootballScoreboard
           match={m}
+          variant="broadcast"
           form={
             editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined
           }
-          prediction={m.prediction_mode === 'exact' ? m.choice : null}
+          prediction={m.choice}
+          predictionLabel={m.choice && m.prediction_mode !== 'exact' ? label(m.choice) : null}
         />
-        <div className="my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm light:border-champagne-300/60 light:bg-champagne-200/40">
+        <div className="football-prize-panel my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm light:border-champagne-300/60 light:bg-champagne-200/40">
           <p>
             <span className="text-dark-400 light:text-champagne-700">برنده:</span>{' '}
             <b>{m.max_winners.toLocaleString('fa-IR')} نفر</b>
@@ -70,12 +72,6 @@ function MatchCard({ m }: { m: Match }) {
             <span className="text-dark-400 light:text-champagne-700">جایزه:</span> <b>{prize}</b>
           </p>
         </div>
-        {m.choice && m.prediction_mode !== 'exact' && (
-          <p className="flex items-center gap-2">
-            <FiCheck />
-            پیش‌بینی ثبت‌شده <b dir="auto">{label(m.choice)}</b>
-          </p>
-        )}
         {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
         {m.status === 'drawn' ? (
           m.is_winner ? (

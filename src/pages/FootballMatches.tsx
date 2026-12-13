@@ -1,12 +1,19 @@
 import { useParams, Link } from 'react-router';
 import FootballScoreboard from './FootballScoreboard';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FiAward, FiCheck, FiEdit2, FiSave, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
 import { Badge, type Match } from './footballTeams';
+
+interface MatchPage {
+  items: Match[];
+  total: number;
+}
+
+const MATCH_PAGE_SIZE = 10;
 function MatchCard({ m }: { m: Match }) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState(false),
@@ -35,12 +42,24 @@ function MatchCard({ m }: { m: Match }) {
   ];
   const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
+  const startsAt = new Date(m.starts_at);
+  const prize =
+    m.prize_type === 'subscription'
+      ? 'اشتراک هدیه'
+      : m.prize_type === 'days'
+        ? `${m.prize_value.toLocaleString('fa-IR')} روز اضافه برای هر نفر`
+        : `${m.prize_value.toLocaleString('fa-IR')} گیگابایت برای هر نفر`;
   return (
     <article className="football-actions relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-4 shadow-xl shadow-black/20 transition-colors hover:border-dark-600">
-      <header className="space-y-1">
-        <h3 className="text-lg font-bold">{m.title || teams.map((t) => t.name).join(' ـ ')}</h3>
-        <time className="text-sm text-dark-400">
-          {new Date(m.starts_at).toLocaleString('fa-IR')}
+      <header className="mb-3 space-y-2 text-center">
+        <h3 className="mx-auto rounded-xl border border-dark-700/80 bg-dark-950/60 px-3 py-2 text-center text-lg font-bold">
+          {m.title || teams.map((t) => t.name).join(' ـ ')}
+        </h3>
+        <time className="flex flex-col items-center text-sm text-dark-400">
+          <span>{startsAt.toLocaleDateString('fa-IR')}</span>
+          <span>
+            {startsAt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
+          </span>
         </time>
       </header>
       <FootballScoreboard
@@ -48,14 +67,15 @@ function MatchCard({ m }: { m: Match }) {
         form={editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined}
         prediction={m.prediction_mode === 'exact' ? m.choice : null}
       />
-      <p className="text-sm text-dark-400">
-        {m.max_winners} برنده · هر نفر {m.prize_value}{' '}
-        {m.prize_type === 'subscription'
-          ? 'روز اشتراک هدیه'
-          : m.prize_type === 'days'
-            ? 'روز اضافه'
-            : 'گیگابایت'}
-      </p>
+      <div className="my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm">
+        <p>
+          <span className="text-dark-400">برنده:</span>{' '}
+          <b>{m.max_winners.toLocaleString('fa-IR')} نفر</b>
+        </p>
+        <p>
+          <span className="text-dark-400">جایزه:</span> <b>{prize}</b>
+        </p>
+      </div>
       {m.choice && m.prediction_mode !== 'exact' && (
         <p className="flex items-center gap-2">
           <FiCheck />
@@ -164,6 +184,10 @@ function MatchCard({ m }: { m: Match }) {
 }
 export default function FootballMatches({ showEmpty = false }: { showEmpty?: boolean }) {
   const { matchId } = useParams();
+  const [section, setSection] = useState<'available' | 'closed'>('available');
+  const [page, setPage] = useState(0);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
   const alerts = useQuery({
     queryKey: ['football-alerts'],
     queryFn: async () =>
@@ -175,13 +199,52 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
     onSuccess: () => alerts.refetch(),
   });
   const q = useQuery({
-    queryKey: matchId ? ['football-matches', matchId] : ['football-matches'],
-    queryFn: async () =>
-      (await client.get<Match[]>('/cabinet/football/matches', { params: { match_id: matchId } }))
-        .data,
+    queryKey: matchId ? ['football-matches', matchId] : ['football-matches', section, search, page],
+    queryFn: async (): Promise<MatchPage> => {
+      if (matchId) {
+        const items = (
+          await client.get<Match[]>('/cabinet/football/matches', { params: { match_id: matchId } })
+        ).data;
+        return { items, total: items.length };
+      }
+      try {
+        return (
+          await client.get<MatchPage>('/cabinet/football/matches/page', {
+            params: {
+              section,
+              q: search || undefined,
+              offset: page * MATCH_PAGE_SIZE,
+              limit: MATCH_PAGE_SIZE,
+            },
+          })
+        ).data;
+      } catch (error) {
+        const status = (error as { response?: { status?: number } }).response?.status;
+        if (status !== 404 && status !== 405) throw error;
+        const legacy = (await client.get<Match[]>('/cabinet/football/matches')).data;
+        const term = search.toLocaleLowerCase();
+        const filtered = legacy
+          .filter((m) => (section === 'available' ? m.can_predict : !m.can_predict))
+          .filter(
+            (m) =>
+              !term ||
+              `${m.title ?? ''} ${m.home_team} ${m.away_team}`.toLocaleLowerCase().includes(term),
+          );
+        return {
+          items: filtered.slice(page * MATCH_PAGE_SIZE, (page + 1) * MATCH_PAGE_SIZE),
+          total: filtered.length,
+        };
+      }
+    },
     retry: false,
     refetchInterval: 30000,
   });
+  const pageCount = Math.max(1, Math.ceil((q.data?.total ?? 0) / MATCH_PAGE_SIZE));
+  const firstItem = (q.data?.total ?? 0) === 0 ? 0 : page * MATCH_PAGE_SIZE + 1;
+  const lastItem = Math.min((page + 1) * MATCH_PAGE_SIZE, q.data?.total ?? 0);
+  useEffect(() => {
+    if (page >= pageCount) setPage(Math.max(0, pageCount - 1));
+  }, [page, pageCount]);
   if (q.isError && (q.error as { response?: { status: number } }).response?.status === 404)
     return showEmpty ? (
       <p className="card col-span-full py-8 text-center text-dark-400">مسابقه‌ای در دسترس نیست.</p>
@@ -210,17 +273,112 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
         )}
       </div>
       {changeAlerts.isError && <p role="alert">تغییر اعلان ذخیره نشد.</p>}
+      {!matchId && (
+        <div className="col-span-full space-y-3 rounded-2xl border border-dark-700/70 bg-dark-900/50 p-3">
+          <div className="flex flex-wrap gap-2" aria-label="دسته مسابقه‌ها">
+            <button
+              type="button"
+              aria-pressed={section === 'available'}
+              className={section === 'available' ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => {
+                setSection('available');
+                setPage(0);
+              }}
+            >
+              قابل پیش‌بینی
+            </button>
+            <button
+              type="button"
+              aria-pressed={section === 'closed'}
+              className={section === 'closed' ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => {
+                setSection('closed');
+                setPage(0);
+              }}
+            >
+              نتایج و مسابقه‌های بسته
+            </button>
+          </div>
+          <form
+            role="search"
+            className="flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSearch(searchInput.trim());
+              setPage(0);
+            }}
+          >
+            <input
+              type="search"
+              className="input min-w-0 flex-1"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="جست‌وجوی نام مسابقه یا تیم"
+              aria-label="جست‌وجوی مسابقه‌ها"
+            />
+            <button type="submit" className="btn-secondary">
+              جست‌وجو
+            </button>
+            {search && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setSearchInput('');
+                  setSearch('');
+                  setPage(0);
+                }}
+              >
+                پاک‌کردن جست‌وجو
+              </button>
+            )}
+          </form>
+        </div>
+      )}
       {q.isLoading
         ? 'در حال دریافت مسابقه‌ها…'
         : q.isError
           ? 'دریافت مسابقه‌ها ناموفق بود.'
-          : !q.data?.length
-            ? showEmpty
-              ? matchId
+          : !q.data?.items.length
+            ? matchId
+              ? showEmpty
                 ? 'این مسابقه در دسترس نیست.'
-                : 'هنوز مسابقه‌ای ثبت نشده است.'
-              : null
-            : q.data.map((m) => <MatchCard key={m.id} m={m} />)}
+                : null
+              : search
+                ? 'مسابقه‌ای با این جست‌وجو پیدا نشد.'
+                : section === 'available'
+                  ? 'فعلاً مسابقهٔ قابل پیش‌بینی وجود ندارد.'
+                  : 'نتیجه یا مسابقهٔ بسته‌ای برای نمایش نیست.'
+            : q.data.items.map((m) => <MatchCard key={m.id} m={m} />)}
+      {!matchId && !q.isLoading && !q.isError && (q.data?.total ?? 0) > 0 && (
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dark-700/60 px-3 py-2 text-sm">
+          <span className="text-dark-400">
+            نمایش {firstItem.toLocaleString('fa-IR')} تا {lastItem.toLocaleString('fa-IR')} از{' '}
+            {(q.data?.total ?? 0).toLocaleString('fa-IR')} مسابقه
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-secondary !px-3 !py-1"
+              disabled={page === 0}
+              onClick={() => setPage((value) => Math.max(0, value - 1))}
+            >
+              قبلی
+            </button>
+            <span className="text-dark-400">
+              صفحه {(page + 1).toLocaleString('fa-IR')} از {pageCount.toLocaleString('fa-IR')}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary !px-3 !py-1"
+              disabled={page + 1 >= pageCount}
+              onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+            >
+              بعدی
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

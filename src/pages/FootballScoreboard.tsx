@@ -77,14 +77,12 @@ export default function FootballScoreboard({
       side: 'home' as const,
       name: m.home_team,
       badge: m.home_badge,
-      score: m.home_goals,
       predicted: home,
     },
     {
       side: 'away' as const,
       name: m.away_team,
       badge: m.away_badge,
-      score: m.away_goals,
       predicted: away,
     },
   ];
@@ -107,26 +105,6 @@ export default function FootballScoreboard({
                 <Badge badge={team.badge} />
               </span>
               <bdi className="max-w-full truncate text-xs font-medium sm:text-sm">{team.name}</bdi>
-              {form ? (
-                <Goals
-                  name={team.side}
-                  team={team.name}
-                  form={form}
-                  initial={team.predicted ?? ''}
-                />
-              ) : (
-                team.predicted !== undefined &&
-                team.predicted !== null && (
-                  <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-xs text-accent-300">
-                    پیش‌بینی {Number(team.predicted).toLocaleString('fa-IR')}
-                  </span>
-                )
-              )}
-              {m.status === 'drawn' && (
-                <span className="rounded-full bg-dark-800 px-2 py-0.5 text-xs text-dark-300">
-                  {team.score?.toLocaleString('fa-IR')}
-                </span>
-              )}
             </div>
           </div>
         ))}
@@ -143,11 +121,36 @@ export default function FootballScoreboard({
           )}
         </div>
       </div>
-      {prediction && (
-        <p className="mt-2 text-center text-[11px] text-dark-400">پیش‌بینی ثبت‌شدهٔ شما</p>
+      {form && (
+        <div className="mt-3 rounded-xl border border-dark-700 bg-dark-900/60 p-3">
+          <p className="mb-2 text-center text-xs font-semibold text-dark-300">تعداد گل هر تیم</p>
+          <div dir="rtl" className="grid grid-cols-2 gap-2">
+            {teams.map((team) => (
+              <div
+                key={team.side}
+                className="flex min-w-0 flex-col items-center gap-2 rounded-lg border border-dark-700/70 bg-dark-950/50 p-2"
+              >
+                <bdi className="max-w-full truncate text-center text-xs text-dark-300">
+                  {team.name}
+                </bdi>
+                <Goals
+                  name={team.side}
+                  team={team.name}
+                  form={form}
+                  initial={team.predicted ?? ''}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
       )}
-      {m.status === 'drawn' && (
-        <p className="mt-2 text-center text-[11px] text-dark-400">نتیجهٔ نهایی مسابقه</p>
+      {!form && prediction && home != null && away != null && (
+        <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-accent-500/20 bg-accent-500/5 px-3 py-2">
+          <span className="text-xs text-dark-300">پیش‌بینی شما</span>
+          <strong dir="ltr" className="text-base tabular-nums text-accent-300">
+            {Number(home).toLocaleString('fa-IR')} : {Number(away).toLocaleString('fa-IR')}
+          </strong>
+        </div>
       )}
     </div>
   );

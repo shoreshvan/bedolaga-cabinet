@@ -1,7 +1,17 @@
 import FootballScoreboard from './FootballScoreboard';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FiEdit2, FiLock, FiPlus, FiSave, FiSlash, FiTrash2, FiAward, FiX } from 'react-icons/fi';
+import {
+  FiAward,
+  FiEdit2,
+  FiEye,
+  FiEyeOff,
+  FiLock,
+  FiPlus,
+  FiSave,
+  FiSlash,
+  FiX,
+} from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import client from '../api/client';
 import { TeamPicker, type Catalog, type Match } from './footballTeams';
@@ -12,6 +22,12 @@ interface AnnouncementInfo {
   subscribers_requested: boolean;
   counts: Record<string, number>;
 }
+interface MatchPage {
+  items: Match[];
+  total: number;
+}
+type MatchStateFilter = 'all' | 'open' | 'closed' | 'drawn' | 'void' | 'archived';
+const MATCH_PAGE_SIZE = 10;
 function Announcement({ id, onClose }: { id: number; onClose: () => void }) {
   const url = `/cabinet/football/admin/matches/${id}/announcement`;
   const q = useQuery({
@@ -108,20 +124,58 @@ export default function AdminFootball() {
     [type, setType] = useState('days'),
     [editing, setEditing] = useState<number | null>(null),
     [formVersion, setFormVersion] = useState(0);
+  const [listPage, setListPage] = useState(0),
+    [listState, setListState] = useState<MatchStateFilter>('all'),
+    [searchInput, setSearchInput] = useState(''),
+    [search, setSearch] = useState('');
   const [detail, setDetail] = useState<Match | null>(null);
   const start = detail ? new Date(detail.starts_at) : null;
   const localStart = start
     ? new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
     : '';
-  const matches = useQuery({
-    queryKey: ['football-matches'],
-    queryFn: async () => {
+  const matches = useQuery<MatchPage>({
+    queryKey: ['football-admin-matches', listState, search, listPage],
+    queryFn: async (): Promise<MatchPage> => {
       try {
-        return (await client.get<Match[]>('/cabinet/football/admin/matches/list')).data;
+        return (
+          await client.get<MatchPage>('/cabinet/football/admin/matches/page', {
+            params: {
+              state: listState,
+              q: search || undefined,
+              offset: listPage * MATCH_PAGE_SIZE,
+              limit: MATCH_PAGE_SIZE,
+            },
+          })
+        ).data;
       } catch (error) {
         const status = (error as { response?: { status?: number } }).response?.status;
         if (status !== 404 && status !== 405) throw error;
-        return (await client.get<Match[]>('/cabinet/football/matches')).data;
+        let legacy: Match[];
+        try {
+          legacy = (await client.get<Match[]>('/cabinet/football/admin/matches/list')).data;
+        } catch (legacyError) {
+          const legacyStatus = (legacyError as { response?: { status?: number } }).response?.status;
+          if (legacyStatus !== 404 && legacyStatus !== 405) throw legacyError;
+          legacy = (await client.get<Match[]>('/cabinet/football/matches')).data;
+        }
+        const term = search.toLocaleLowerCase();
+        const filtered = legacy
+          .filter((m) => {
+            if (listState === 'all') return true;
+            if (listState === 'archived') return m.archived;
+            if (listState === 'open') return !m.archived && m.can_predict;
+            if (listState === 'closed') return !m.archived && m.status === 'open' && !m.can_predict;
+            return !m.archived && m.status === listState;
+          })
+          .filter(
+            (m) =>
+              !term ||
+              `${m.title ?? ''} ${m.home_team} ${m.away_team}`.toLocaleLowerCase().includes(term),
+          );
+        return {
+          items: filtered.slice(listPage * MATCH_PAGE_SIZE, (listPage + 1) * MATCH_PAGE_SIZE),
+          total: filtered.length,
+        };
       }
     },
     retry: false,
@@ -130,6 +184,12 @@ export default function AdminFootball() {
   const matchLoadError = matches.error as {
     response?: { status?: number; data?: { detail?: string } };
   } | null;
+  const listPageCount = Math.max(1, Math.ceil((matches.data?.total ?? 0) / MATCH_PAGE_SIZE));
+  const firstListItem = matches.data?.total ? listPage * MATCH_PAGE_SIZE + 1 : 0;
+  const lastListItem = Math.min((listPage + 1) * MATCH_PAGE_SIZE, matches.data?.total ?? 0);
+  useEffect(() => {
+    if (listPage >= listPageCount) setListPage(Math.max(0, listPageCount - 1));
+  }, [listPage, listPageCount]);
   const clubs = useQuery({
     queryKey: ['football-clubs'],
     queryFn: async () => (await client.get<Catalog>('/cabinet/football/admin/clubs')).data,
@@ -141,7 +201,10 @@ export default function AdminFootball() {
     try {
       await action();
       done?.();
-      await cache.invalidateQueries({ queryKey: ['football-matches'] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ['football-admin-matches'] }),
+        cache.invalidateQueries({ queryKey: ['football-matches'] }),
+      ]);
       setNotice('تغییر ثبت شد.');
     } catch (error) {
       const response = (error as { response?: { status?: number; data?: { detail?: string } } })
@@ -345,29 +408,105 @@ export default function AdminFootball() {
       {preview !== null && (
         <Announcement key={preview} id={preview} onClose={() => setPreview(null)} />
       )}
-      {matches.data?.map((m) => {
+      <section className="space-y-3 rounded-2xl border border-dark-700/70 bg-dark-900/50 p-4">
+        <h2 className="font-semibold">فهرست مسابقه‌ها</h2>
+        <form
+          role="search"
+          className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSearch(searchInput.trim());
+            setListPage(0);
+          }}
+        >
+          <input
+            type="search"
+            className="input min-w-0"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="جست‌وجوی نام مسابقه یا تیم"
+            aria-label="جست‌وجوی مسابقه‌ها"
+          />
+          <button type="submit" className="btn-secondary">
+            جست‌وجو
+          </button>
+          {search && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setSearchInput('');
+                setSearch('');
+                setListPage(0);
+              }}
+            >
+              پاک‌کردن جست‌وجو
+            </button>
+          )}
+        </form>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span>وضعیت:</span>
+          <select
+            className="input min-w-40"
+            value={listState}
+            onChange={(e) => {
+              setListState(e.target.value as MatchStateFilter);
+              setListPage(0);
+            }}
+          >
+            <option value="all">همهٔ مسابقه‌ها</option>
+            <option value="open">پیش‌بینی باز</option>
+            <option value="closed">پیش‌بینی بسته</option>
+            <option value="drawn">قرعه‌کشی‌شده</option>
+            <option value="void">لغوشده</option>
+            <option value="archived">بایگانی‌شده</option>
+          </select>
+        </label>
+        {!matches.isLoading && !matches.isError && matches.data?.total !== undefined && (
+          <p className="text-xs text-dark-400">
+            نمایش {firstListItem.toLocaleString('fa-IR')} تا {lastListItem.toLocaleString('fa-IR')}{' '}
+            از {matches.data.total.toLocaleString('fa-IR')} مسابقه
+          </p>
+        )}
+      </section>
+      {matches.isLoading && (
+        <p className="text-center text-sm text-dark-400">در حال دریافت مسابقه‌ها…</p>
+      )}
+      {matches.data?.items.map((m) => {
         const url = `${base}/${m.id}`;
+        const startsAt = new Date(m.starts_at);
+        const statusText =
+          m.status === 'void'
+            ? 'لغوشده'
+            : m.status === 'drawn'
+              ? 'قرعه‌کشی شده'
+              : m.can_predict
+                ? 'ثبت پیش‌بینی باز است'
+                : 'ثبت پیش‌بینی بسته است';
         return (
           <article
             key={m.id}
             className="relative space-y-4 overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-5 shadow-xl shadow-black/20"
           >
-            <header>
-              <button type="button" className="btn-secondary" onClick={() => setPreview(m.id)}>
-                📣 اعلان مسابقه
-              </button>
-              <h2 className="text-lg font-bold">{m.title || `مسابقهٔ ${m.id}`}</h2>
-              <p className="text-sm text-dark-400">
-                {new Date(m.starts_at).toLocaleString('fa-IR')} · {m.participant_count ?? 0}{' '}
-                شرکت‌کننده ·{' '}
-                {m.status === 'void'
-                  ? 'لغوشده'
-                  : m.status === 'drawn'
-                    ? 'قرعه‌کشی شده'
-                    : m.can_predict
-                      ? 'ثبت پیش‌بینی باز است'
-                      : 'ثبت پیش‌بینی بسته است'}
-              </p>
+            <header className="space-y-3">
+              <div className="flex justify-end">
+                <button type="button" className="btn-secondary" onClick={() => setPreview(m.id)}>
+                  📣 اعلان مسابقه
+                </button>
+              </div>
+              <div className="space-y-2 rounded-xl border border-dark-700/80 bg-dark-950/60 p-3 text-center">
+                <h2 className="text-lg font-bold">{m.title || `مسابقهٔ ${m.id}`}</h2>
+                <time className="flex flex-col items-center text-sm text-dark-400">
+                  <span>{startsAt.toLocaleDateString('fa-IR')}</span>
+                  <span>
+                    {startsAt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </time>
+                <p className="text-sm text-dark-300">
+                  {m.participant_count?.toLocaleString('fa-IR') ?? '—'} شرکت‌کننده
+                </p>
+                <p className="text-sm text-dark-300">وضعیت: {statusText}</p>
+              </div>
             </header>
             <FootballScoreboard
               match={m}
@@ -488,35 +627,63 @@ export default function AdminFootball() {
                 </form>
               </>
             )}
-            {!m.archived && (
-              <button
-                className="btn-ghost"
-                disabled={busy}
-                onClick={async () => {
-                  if (
-                    await confirm(
-                      m.status === 'drawn'
-                        ? 'این مسابقه از فهرست کاربران بایگانی می‌شود. سوابق برندگان و جایزه‌ها حفظ می‌شوند.'
-                        : 'مسابقه لغو و از فهرست کاربران بایگانی شود؟ شرکت‌کنندگان پیام لغو دریافت می‌کنند.',
-                    )
-                  )
-                    void run(() => client.delete(url));
-                }}
-              >
-                <FiTrash2 />
-                {m.status === 'drawn' ? 'بایگانی مسابقه' : 'لغو و حذف از فهرست'}
-              </button>
-            )}
             {m.archived && (
-              <p className="text-sm text-dark-400">از فهرست کاربران بایگانی شده است</p>
+              <p className="text-sm text-dark-400">این مسابقه از فهرست کاربران مخفی است.</p>
             )}
+            <button
+              className={m.archived ? 'btn-secondary' : 'btn-ghost'}
+              disabled={busy}
+              onClick={async () => {
+                const message = m.archived
+                  ? 'این مسابقه دوباره در فهرست کاربران نمایش داده شود؟'
+                  : m.status === 'drawn'
+                    ? 'مسابقه از کاربران مخفی می‌شود. نتیجه، سوابق برندگان و جایزه‌ها حفظ می‌شوند.'
+                    : 'مسابقه لغو و از فهرست کاربران مخفی شود؟ شرکت‌کنندگان پیام لغو دریافت می‌کنند.';
+                if (await confirm(message))
+                  void run(() =>
+                    m.archived
+                      ? client.patch(`${url}/visibility`, { visible: true })
+                      : client.delete(url),
+                  );
+              }}
+            >
+              {m.archived ? <FiEye /> : <FiEyeOff />}
+              {m.archived ? 'نمایش برای کاربران' : 'مخفی‌کردن از کاربران'}
+            </button>
           </article>
         );
       })}
-      {!matches.isLoading && !matches.isError && matches.data?.length === 0 && (
+      {!matches.isLoading && !matches.isError && matches.data?.items.length === 0 && (
         <p className="rounded-2xl border border-dashed border-dark-700 bg-dark-900/60 p-6 text-center text-dark-400">
-          هنوز مسابقه‌ای ساخته نشده است.
+          {search
+            ? 'مسابقه‌ای با این جست‌وجو و وضعیت پیدا نشد.'
+            : listState === 'all'
+              ? 'هنوز مسابقه‌ای ساخته نشده است.'
+              : 'مسابقه‌ای با این وضعیت پیدا نشد.'}
         </p>
+      )}
+      {!matches.isLoading && !matches.isError && (matches.data?.total ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dark-700/60 px-3 py-2 text-sm">
+          <button
+            type="button"
+            className="btn-secondary !px-3 !py-1"
+            disabled={listPage === 0}
+            onClick={() => setListPage((value) => Math.max(0, value - 1))}
+          >
+            قبلی
+          </button>
+          <span className="text-dark-400">
+            صفحه {(listPage + 1).toLocaleString('fa-IR')} از {listPageCount.toLocaleString('fa-IR')}
+          </span>
+          <button
+            type="button"
+            className="btn-secondary !px-3 !py-1"
+            disabled={listPage + 1 >= listPageCount}
+            onClick={() => setListPage((value) => Math.min(listPageCount - 1, value + 1))}
+          >
+            بعدی
+          </button>
+        </div>
       )}
     </main>
   );

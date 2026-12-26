@@ -351,17 +351,10 @@ function BroadcastBoard({
       {/* Exact 1:1 cleaned broadcast stadium template artwork */}
       <img src={stadiumBg} alt="" className="fb-card-bg" aria-hidden="true" draggable={false} />
 
-      {/* SLOT 1: Top Competition Banner Plaque (aligned beside the artwork's starball) */}
+      {/* SLOT 1: Top Competition Banner Plaque (title only; date/time shown inside center shield) */}
       <div className="fb-slot-banner" dir={textDir}>
         <div className="fb-banner-text" dir={textDir}>
           <span className="fb-banner-title">{localizedTitle}</span>
-          <span className="fb-banner-kickoff-wrap" dir="ltr">
-            <i className="fb-banner-line" aria-hidden="true" />
-            <time className="fb-banner-kickoff" dateTime={m.starts_at}>
-              {kickoffStr}
-            </time>
-            <i className="fb-banner-line" aria-hidden="true" />
-          </span>
         </div>
       </div>
 

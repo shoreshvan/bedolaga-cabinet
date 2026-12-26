@@ -23,6 +23,13 @@ interface MatchPage {
 
 const MATCH_PAGE_SIZE = 10;
 
+// A match only moves to the "Finished / Closed" tab once a result is recorded or it is voided.
+function isMatchFinished(m: Match): boolean {
+  return (
+    m.status === 'drawn' || m.status === 'void' || (m.home_goals != null && m.away_goals != null)
+  );
+}
+
 function MatchCard({ m }: { m: Match }) {
   const { i18n } = useTranslation();
   const lang = resolveFootballLang(i18n.language);
@@ -434,7 +441,7 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
         const legacy = (await client.get<Match[]>('/cabinet/football/matches')).data;
         const term = search.toLocaleLowerCase();
         const filtered = legacy
-          .filter((m) => (section === 'available' ? m.can_predict : !m.can_predict))
+          .filter((m) => (section === 'available' ? !isMatchFinished(m) : isMatchFinished(m)))
           .filter(
             (m) =>
               !term ||

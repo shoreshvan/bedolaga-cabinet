@@ -166,125 +166,6 @@ function formatPrize(match: Match, isFa: boolean): string {
   return displayNum;
 }
 
-function StarballIcon() {
-  return (
-    <svg className="fb-banner-ball" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <defs>
-        <radialGradient id="fb-ball-grad" cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="72%" stopColor="#DCE6F2" />
-          <stop offset="100%" stopColor="#8AA0B8" />
-        </radialGradient>
-      </defs>
-      <circle
-        cx="18"
-        cy="18"
-        r="16"
-        fill="url(#fb-ball-grad)"
-        stroke="rgba(255,255,255,0.65)"
-        strokeWidth="1"
-      />
-      <polygon points="18,12 23.2,15.8 21.2,21.9 14.8,21.9 12.8,15.8" fill="#0B192C" />
-      <polygon points="18,2.2 21.2,6.4 18,9.8 14.8,6.4" fill="#0B192C" />
-      <polygon points="32.5,12.5 28.1,15.3 25.1,11.7 28.5,7.4" fill="#0B192C" />
-      <polygon points="27.2,30.2 23.8,26.1 26.8,22.4 31.8,24.8" fill="#0B192C" />
-      <polygon points="8.8,30.2 4.2,24.8 9.2,22.4 12.2,26.1" fill="#0B192C" />
-      <polygon points="3.5,12.5 7.5,7.4 10.9,11.7 7.9,15.3" fill="#0B192C" />
-    </svg>
-  );
-}
-
-function BroadcastTrophy() {
-  return (
-    <svg className="fb-top-trophy" viewBox="0 0 120 110" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="fb-trophy-metal" x1="25%" y1="0%" x2="75%" y2="100%">
-          <stop offset="0%" stopColor="#F8FAFC" />
-          <stop offset="28%" stopColor="#CBD5E1" />
-          <stop offset="52%" stopColor="#FFFFFF" />
-          <stop offset="78%" stopColor="#64748B" />
-          <stop offset="100%" stopColor="#1E293B" />
-        </linearGradient>
-        <linearGradient id="fb-trophy-cup" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#475569" />
-          <stop offset="22%" stopColor="#F1F5F9" />
-          <stop offset="48%" stopColor="#94A3B8" />
-          <stop offset="74%" stopColor="#E2E8F0" />
-          <stop offset="100%" stopColor="#334155" />
-        </linearGradient>
-        <linearGradient id="fb-trophy-handle" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#F8FAFC" />
-          <stop offset="50%" stopColor="#94A3B8" />
-          <stop offset="100%" stopColor="#334155" />
-        </linearGradient>
-      </defs>
-      {/* Left handle */}
-      <path
-        d="M36 22 C16 14, 14 48, 30 68 C36 75, 42 78, 45 78"
-        stroke="url(#fb-trophy-handle)"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path
-        d="M34 24 C20 19, 19 46, 32 64"
-        stroke="rgba(255,255,255,0.65)"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Right handle */}
-      <path
-        d="M84 22 C104 14, 106 48, 90 68 C84 75, 78 78, 75 78"
-        stroke="url(#fb-trophy-handle)"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path
-        d="M86 24 C100 19, 101 46, 88 64"
-        stroke="rgba(255,255,255,0.65)"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Stem & base */}
-      <path d="M51 82 L69 82 L75 104 L45 104 Z" fill="url(#fb-trophy-metal)" />
-      {/* Cup body */}
-      <path
-        d="M33 16 L87 16 C87 54, 78 76, 60 84 C42 76, 33 54, 33 16 Z"
-        fill="url(#fb-trophy-cup)"
-        stroke="rgba(248,250,252,0.65)"
-        strokeWidth="1.4"
-      />
-      {/* Rim ellipse */}
-      <ellipse cx="60" cy="16" rx="27" ry="6" fill="#1E293B" stroke="#E2E8F0" strokeWidth="1.8" />
-      <ellipse cx="60" cy="16" rx="21" ry="3.2" fill="#0F172A" />
-      {/* Emblem circle */}
-      <circle
-        cx="60"
-        cy="48"
-        r="10.5"
-        fill="rgba(15,23,42,0.32)"
-        stroke="rgba(255,255,255,0.6)"
-        strokeWidth="1.2"
-      />
-      <path
-        d="M60 40 L62.4 45.4 L68 46 L63.8 49.8 L65 55.2 L60 52.3 L55 55.2 L56.2 49.8 L52 46 L57.6 45.4 Z"
-        fill="rgba(255,255,255,0.75)"
-      />
-      {/* Specular highlight */}
-      <path
-        d="M44 26 C44 46, 48 64, 54 74"
-        stroke="rgba(255,255,255,0.5)"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-        fill="none"
-      />
-    </svg>
-  );
-}
-
 function BroadcastBoard({
   match: m,
   prediction,
@@ -467,175 +348,43 @@ function BroadcastBoard({
       className={`fb-card ${isVoid ? 'is-void' : ''} ${drawerOpen ? 'is-drawer-open' : ''}`}
       style={{ '--fb-scale': String(scale) } as React.CSSProperties}
     >
-      {/* Stadium background photograph */}
+      {/* Exact 1:1 cleaned broadcast stadium template artwork */}
       <img src={stadiumBg} alt="" className="fb-card-bg" aria-hidden="true" draggable={false} />
-      <div className="fb-card-scrim" aria-hidden="true" />
 
-      {/* Outer neon broadcast frame & top trophy/banner shield SVG */}
-      <svg
-        className="fb-card-frame-svg"
-        viewBox="0 0 1264 848"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={`fb-frame-border-${m.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#1F9BFF" />
-            <stop offset="28%" stopColor="#4BE2FF" stopOpacity="0.65" />
-            <stop offset="50%" stopColor="#72FF3A" stopOpacity="0.85" />
-            <stop offset="72%" stopColor="#FF2E6A" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="#FF2E6A" />
-          </linearGradient>
-          <linearGradient id={`fb-rim-bottom-${m.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#72FF3A" />
-            <stop offset="16%" stopColor="#1F9BFF" stopOpacity="0.55" />
-            <stop offset="50%" stopColor="#39D93B" stopOpacity="0.7" />
-            <stop offset="84%" stopColor="#FF2E6A" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#72FF3A" />
-          </linearGradient>
-          <linearGradient id={`fb-shield-stroke-${m.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#72FF3A" stopOpacity="0.7" />
-            <stop offset="55%" stopColor="#72FF3A" />
-            <stop offset="100%" stopColor="#39D93B" />
-          </linearGradient>
-          <linearGradient id={`fb-banner-fill-${m.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="rgba(6, 24, 48, 0.94)" />
-            <stop offset="100%" stopColor="rgba(4, 14, 31, 0.96)" />
-          </linearGradient>
-        </defs>
-
-        {/* Inner curved broadcast panel frame */}
-        <path
-          d="M92,196 L1172,196 Q1206,196 1206,232 L1206,718 Q1206,762 1158,762 L1116,762 Q1086,784 1044,784 L220,784 Q178,784 148,762 L106,762 Q58,762 58,718 L58,232 Q58,196 92,196 Z"
-          fill="rgba(4, 15, 30, 0.48)"
-          stroke={`url(#fb-frame-border-${m.id})`}
-          strokeWidth="4.5"
-        />
-        {/* Crisp lime bottom highlight rim */}
-        <path
-          d="M58,690 L58,718 Q58,762 106,762 L148,762 Q178,784 220,784 L1044,784 Q1086,784 1116,762 L1158,762 Q1206,762 1206,718 L1206,690"
-          fill="none"
-          stroke={`url(#fb-rim-bottom-${m.id})`}
-          strokeWidth="5"
-          opacity="0.92"
-        />
-
-        {/* Curved top competition banner wing plaque behind slot 1 */}
-        <path
-          d="M326,158 Q338,142 368,144 L896,144 Q926,142 938,158 L924,202 Q898,256 814,264 L684,268 L632,298 L580,268 L450,264 Q366,256 340,202 Z"
-          fill={`url(#fb-banner-fill-${m.id})`}
-          stroke="rgba(114, 255, 58, 0.88)"
-          strokeWidth="3.5"
-        />
-        {/* Top subtle white sheen on banner */}
-        <path
-          d="M366,148 L898,148"
-          stroke="rgba(255, 255, 255, 0.35)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        {/* Center green-outlined shield plaque behind slot 6 */}
-        <path
-          d="M472,318 L792,318 Q818,318 820,344 L824,412 Q824,458 784,462 L480,462 Q440,458 440,412 L444,344 Q446,318 472,318 Z"
-          fill="rgba(4, 14, 28, 0.88)"
-          stroke={`url(#fb-shield-stroke-${m.id})`}
-          strokeWidth="4.5"
-        />
-
-        {/* 3-compartment telemetry tray behind slot 8 */}
-        <rect
-          x="94"
-          y="568"
-          width="1076"
-          height="130"
-          rx="28"
-          fill="rgba(4, 14, 30, 0.82)"
-          stroke="rgba(75, 226, 255, 0.16)"
-          strokeWidth="2"
-        />
-        <line
-          x1="94"
-          y1="566"
-          x2="1170"
-          y2="566"
-          stroke="rgba(114, 255, 58, 0.55)"
-          strokeWidth="2.5"
-        />
-        <line
-          x1="486"
-          y1="588"
-          x2="486"
-          y2="678"
-          stroke="rgba(114, 255, 58, 0.65)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <line
-          x1="778"
-          y1="588"
-          x2="778"
-          y2="678"
-          stroke="rgba(114, 255, 58, 0.65)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        {/* 4th dark bottom hint bar behind slot 9 */}
-        <rect
-          x="118"
-          y="702"
-          width="1028"
-          height="62"
-          rx="31"
-          fill="rgba(3, 12, 26, 0.84)"
-          stroke="rgba(148, 163, 184, 0.14)"
-          strokeWidth="1.5"
-        />
-      </svg>
-
-      {/* Top decorative silver trophy above banner plaque */}
-      <BroadcastTrophy />
-
-      {/* SLOT 1: Top Competition Banner Plaque (x: 0.340w, y: 0.198h, w: 0.322w, h: 0.114h) */}
+      {/* SLOT 1: Top Competition Banner Plaque (aligned beside the artwork's starball) */}
       <div className="fb-slot-banner" dir={textDir}>
-        <div className="fb-banner-row" dir="ltr">
-          <StarballIcon />
-          <div className="fb-banner-text" dir={textDir}>
-            <span className="fb-banner-title">{localizedTitle}</span>
-            <span className="fb-banner-kickoff-wrap" dir="ltr">
-              <i className="fb-banner-line" aria-hidden="true" />
-              <time className="fb-banner-kickoff" dateTime={m.starts_at}>
-                {kickoffStr}
-              </time>
-              <i className="fb-banner-line" aria-hidden="true" />
-            </span>
-          </div>
+        <div className="fb-banner-text" dir={textDir}>
+          <span className="fb-banner-title">{localizedTitle}</span>
+          <span className="fb-banner-kickoff-wrap" dir="ltr">
+            <i className="fb-banner-line" aria-hidden="true" />
+            <time className="fb-banner-kickoff" dateTime={m.starts_at}>
+              {kickoffStr}
+            </time>
+            <i className="fb-banner-line" aria-hidden="true" />
+          </span>
         </div>
       </div>
 
-      {/* SLOT 2: Home Team Crest (center 0.194w, 0.445h, diameter 0.156w) */}
+      {/* SLOT 2: Home Team Crest (dead-center inside artwork's left electric-blue halo ring) */}
       <div className="fb-slot-crest fb-slot-crest-home">
-        <span className="fb-crest-halo fb-crest-halo-home" aria-hidden="true" />
         <div className="fb-crest-circle">
           <BroadcastCrest badge={m.home_badge} teamName={m.home_team} side="home" />
         </div>
       </div>
 
-      {/* SLOT 3: Home Team Name Pill (x: 0.068w, y: 0.576h, w: 0.256w, h: 0.086h) */}
+      {/* SLOT 3: Home Team Name Pill (inside artwork's left dark blue-rimmed pill) */}
       <div className="fb-slot-team-pill fb-slot-team-home" dir={textDir}>
         <bdi>{m.home_team}</bdi>
       </div>
 
-      {/* SLOT 4: Away Team Crest (center 0.8125w, 0.440h, diameter 0.156w) */}
+      {/* SLOT 4: Away Team Crest (dead-center inside artwork's right crimson-pink halo ring) */}
       <div className="fb-slot-crest fb-slot-crest-away">
-        <span className="fb-crest-halo fb-crest-halo-away" aria-hidden="true" />
         <div className="fb-crest-circle">
           <BroadcastCrest badge={m.away_badge} teamName={m.away_team} side="away" />
         </div>
       </div>
 
-      {/* SLOT 5: Away Team Name Pill (x: 0.676w, y: 0.576h, w: 0.256w, h: 0.086h) */}
+      {/* SLOT 5: Away Team Name Pill (inside artwork's right dark red-rimmed pill) */}
       <div className="fb-slot-team-pill fb-slot-team-away" dir={textDir}>
         <bdi>{m.away_team}</bdi>
       </div>

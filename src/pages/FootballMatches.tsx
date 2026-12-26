@@ -1,12 +1,20 @@
 import { useParams, Link } from 'react-router';
-import FootballScoreboard from './FootballScoreboard';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FiAward, FiEdit2, FiSave, FiX } from 'react-icons/fi';
+import { useTranslation } from 'react-i18next';
+import { FiAward, FiBell, FiBellOff, FiClock, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
-import { Badge, type Match } from './footballTeams';
+import type { Match } from './footballTeams';
+import FootballScoreboard from './FootballScoreboard';
+import PullHandleOrb from './football/PullHandleOrb';
+import WinnersModal from './football/WinnersModal';
+import {
+  localizeMatchTitle,
+  normalizeDigitsToAscii,
+  resolveFootballLang,
+} from './football/localizeMatchTitle';
 
 interface MatchPage {
   items: Match[];
@@ -14,16 +22,26 @@ interface MatchPage {
 }
 
 const MATCH_PAGE_SIZE = 10;
+
 function MatchCard({ m }: { m: Match }) {
+  const { i18n } = useTranslation();
+  const lang = resolveFootballLang(i18n.language);
+  const isFa = lang === 'fa';
+  const textDir = isFa ? 'rtl' : 'ltr';
+
   const cache = useQueryClient();
-  const [editing, setEditing] = useState(false),
-    [choice, setChoice] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [choice, setChoice] = useState('');
+  const [homeScore, setHomeScore] = useState('');
+  const [awayScore, setAwayScore] = useState('');
   const [original, setOriginal] = useState<string | null>(null);
+  const [winnersOpen, setWinnersOpen] = useState(false);
+
   const pick = useMutation({
-    mutationFn: (value: string) =>
+    mutationFn: ({ value, prevChoice }: { value: string; prevChoice: string | null }) =>
       client.put(`/cabinet/football/matches/${m.id}/prediction`, {
         choice: value,
-        previous_choice: original,
+        previous_choice: prevChoice,
       }),
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey: ['football-matches'] });
@@ -31,154 +49,355 @@ function MatchCard({ m }: { m: Match }) {
     },
     onError: () => cache.invalidateQueries({ queryKey: ['football-matches'] }),
   });
+
   const { confirm } = useNativeDialog();
   const withdraw = useMutation({
     mutationFn: () => client.delete(`/cabinet/football/matches/${m.id}/prediction`),
+    onSuccess: () => {
+      setEditing(false);
+    },
     onSettled: () => cache.invalidateQueries({ queryKey: ['football-matches'] }),
   });
+
   const teams = [
     { id: 'home', name: m.home_team, badge: m.home_badge },
     { id: 'away', name: m.away_team, badge: m.away_badge },
   ];
-  const label = (v: string) => teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? 'مساوی' : v);
+  const label = (v: string) =>
+    teams.find((t) => t.id === v)?.name ?? (v === 'draw' ? (isFa ? 'مساوی' : 'Draw') : v);
   const can = m.can_predict && Date.now() < Date.parse(m.starts_at) - 300000;
-  const prize =
-    m.prize_type === 'subscription'
-      ? 'اشتراک هدیه'
-      : m.prize_type === 'days'
-        ? `${m.prize_value.toLocaleString('fa-IR')} روز اضافه برای هر نفر`
-        : `${m.prize_value.toLocaleString('fa-IR')} گیگابایت برای هر نفر`;
+  const isLiveNow =
+    m.status !== 'drawn' &&
+    m.status !== 'void' &&
+    !Number.isNaN(Date.parse(m.starts_at)) &&
+    Date.now() >= Date.parse(m.starts_at);
+  const isOpenLike = m.status === 'open' || m.status === 'active' || m.status === 'live';
+  const localizedTitle = localizeMatchTitle(m.title, lang);
+
+  const syncDraftFromSaved = () => {
+    setOriginal(m.choice);
+    setChoice(m.choice ?? '');
+    if (m.prediction_mode === 'exact' && m.choice) {
+      const parts = m.choice.match(/^\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\s*$/);
+      setHomeScore(parts?.[1] ?? '');
+      setAwayScore(parts?.[2] ?? '');
+    } else {
+      setHomeScore('');
+      setAwayScore('');
+    }
+  };
+
+  const openDrawer = () => {
+    if (!can) return;
+    pick.reset();
+    syncDraftFromSaved();
+    setEditing(true);
+  };
+
+  const closeDrawer = () => {
+    if (pick.isPending || withdraw.isPending) return;
+    setEditing(false);
+  };
+
+  const toggleDrawer = () => {
+    if (editing) closeDrawer();
+    else openDrawer();
+  };
+
+  const handleScoreChange = (raw: string, setter: (v: string) => void) => {
+    const ascii = normalizeDigitsToAscii(raw);
+    if (/^\d{0,2}$/.test(ascii)) setter(ascii);
+  };
+
+  const handleOutcomePick = (value: string) => {
+    if (pick.isPending || withdraw.isPending) return;
+    pick.reset();
+    const prev = editing ? original : m.choice;
+    setOriginal(prev);
+    setChoice(value);
+    pick.mutate({ value, prevChoice: prev });
+  };
+
+  const formattedSavedChoice = m.choice
+    ? m.prediction_mode === 'exact'
+      ? m.choice
+      : label(m.choice)
+    : null;
+
+  const canSubmitExact = homeScore.trim() !== '' && awayScore.trim() !== '' && !pick.isPending;
+
   return (
-    <div className="space-y-2">
-      <h3 className="football-match-title text-center text-base font-bold text-dark-50 sm:text-lg light:text-champagne-900">
-        {m.title || teams.map((t) => t.name).join(' ـ ')}
-      </h3>
-      <article className="football-actions football-user-match-card relative overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-3 shadow-xl shadow-black/20 transition-colors hover:border-dark-600 sm:p-4 light:border-champagne-300/60 light:from-champagne-100/70 light:via-champagne-100/70 light:to-champagne-200/50 light:shadow-champagne-950/5">
+    <article
+      data-testid={`football-match-card-${m.id}`}
+      className={`fb-match-item ${can ? 'has-pull-orb' : ''}`}
+      dir={textDir}
+    >
+      <div className="fb-card-stage">
         <FootballScoreboard
           match={m}
           variant="broadcast"
-          form={
-            editing && can && m.prediction_mode === 'exact' ? `football-pick-${m.id}` : undefined
-          }
           prediction={m.choice}
           predictionLabel={m.choice && m.prediction_mode !== 'exact' ? label(m.choice) : null}
+          onToggleDrawer={can ? toggleDrawer : undefined}
+          drawerOpen={editing}
+          isInteractive={can}
+          onOpenWinners={() => setWinnersOpen(true)}
         />
-        <div className="football-prize-panel my-3 space-y-1 rounded-xl border border-dark-700/70 bg-dark-950/40 px-3 py-2 text-sm light:border-champagne-300/60 light:bg-champagne-200/40">
-          <p>
-            <span className="text-dark-400 light:text-champagne-700">برنده:</span>{' '}
-            <b>{m.max_winners.toLocaleString('fa-IR')} نفر</b>
-          </p>
-          <p>
-            <span className="text-dark-400 light:text-champagne-700">جایزه:</span> <b>{prize}</b>
-          </p>
-        </div>
-        {withdraw.isError && <p role="alert">انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.</p>}
-        {m.status === 'drawn' ? (
-          m.is_winner ? (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-200 light:border-champagne-400/70 light:bg-champagne-200/70 light:text-champagne-900">
-              <FiAward className="h-5 w-5 shrink-0" />
-              <span>
-                برنده شدید
-                {m.reward_status === 'delivered'
-                  ? ' · جایزه تحویل شد'
-                  : ' · جایزه در انتظار تحویل است'}
-              </span>
-            </div>
-          ) : m.choice ? (
-            <p className="text-sm text-dark-400">این بار برنده نشدید.</p>
-          ) : null
-        ) : !can ? (
-          <p>{m.status === 'void' ? 'مسابقه لغو شد' : 'ثبت پیش‌بینی بسته است'}</p>
-        ) : !editing ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              className="btn-primary"
-              disabled={withdraw.isPending}
-              onClick={() => {
-                pick.reset();
-                setOriginal(m.choice);
-                setChoice(m.choice ?? '');
-                setEditing(true);
-              }}
-            >
-              <FiEdit2 />
-              {m.choice ? 'ویرایش پیش‌بینی' : 'ثبت پیش‌بینی'}
-            </button>
-            {can && m.choice && !editing && (
-              <button
-                className="btn-ghost text-error-400"
-                disabled={withdraw.isPending}
-                onClick={async () => {
-                  if (await confirm('از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'))
-                    withdraw.mutate();
-                }}
-              >
-                <FiX />
-                انصراف از مسابقه
-              </button>
-            )}
-          </div>
-        ) : (
-          <form
-            id={`football-pick-${m.id}`}
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              pick.mutate(
-                m.prediction_mode === 'exact'
-                  ? `${String(f.get('home'))}-${String(f.get('away'))}`
-                  : choice,
-              );
-            }}
-          >
-            <h4 className="font-semibold">{m.choice ? 'ویرایش پیش‌بینی ثبت‌شده' : 'پیش‌بینی جدید'}</h4>
-            {m.prediction_mode !== 'exact' && (
-              <div className="flex flex-wrap gap-2">
-                {[teams[0], { id: 'draw', name: 'مساوی', badge: null }, teams[1]].map((t) => (
+
+        {can && (
+          <PullHandleOrb
+            matchId={m.id}
+            expanded={editing}
+            hasSavedPick={Boolean(m.choice)}
+            onToggle={toggleDrawer}
+            onOpen={openDrawer}
+            onClose={closeDrawer}
+            labelExpand={isFa ? 'باز کردن پیش‌بینی' : 'Expand prediction'}
+            labelCollapse={isFa ? 'بستن پیش‌بینی' : 'Collapse prediction'}
+          />
+        )}
+      </div>
+
+      {/* Sliding Prediction Drawer (directly beneath card) */}
+      {can && (
+        <div
+          id={`football-drawer-${m.id}`}
+          className={`fb-drawer-collapse ${editing ? 'is-open' : ''}`}
+          aria-hidden={!editing}
+        >
+          <div className="fb-drawer-inner">
+            <div className="fb-drawer">
+              <div className="fb-drawer-header">
+                <h4 className="fb-drawer-title">
+                  {m.choice
+                    ? isFa
+                      ? 'ویرایش پیش‌بینی شما'
+                      : 'Update your prediction'
+                    : isFa
+                      ? 'ثبت پیش‌بینی شما'
+                      : 'Submit your prediction'}
+                </h4>
+                <span className="fb-drawer-mode-tag">
+                  {m.prediction_mode === 'exact'
+                    ? isFa
+                      ? 'نتیجه دقیق'
+                      : 'Exact Score'
+                    : isFa
+                      ? 'برد / مساوی / باخت'
+                      : 'Outcome'}
+                </span>
+              </div>
+
+              {m.prediction_mode === 'exact' ? (
+                <form
+                  id={`football-pick-${m.id}`}
+                  className="fb-exact-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!canSubmitExact) return;
+                    pick.mutate({
+                      value: `${homeScore.trim()}-${awayScore.trim()}`,
+                      prevChoice: original,
+                    });
+                  }}
+                >
+                  {/* Strictly LTR row so inputs match Home-left / Away-right crests */}
+                  <div className="fb-exact-inputs" dir="ltr">
+                    <label className="fb-exact-field">
+                      <span className="fb-exact-team" dir={textDir}>
+                        {m.home_team}
+                      </span>
+                      <input
+                        dir="ltr"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{1,2}"
+                        maxLength={2}
+                        placeholder="0"
+                        className="fb-exact-input"
+                        aria-label={isFa ? `تعداد گل ${m.home_team}` : `${m.home_team} goals`}
+                        value={homeScore}
+                        disabled={pick.isPending || withdraw.isPending}
+                        onChange={(e) => handleScoreChange(e.target.value, setHomeScore)}
+                      />
+                    </label>
+                    <span className="fb-exact-sep" aria-hidden="true">
+                      -
+                    </span>
+                    <label className="fb-exact-field">
+                      <span className="fb-exact-team" dir={textDir}>
+                        {m.away_team}
+                      </span>
+                      <input
+                        dir="ltr"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{1,2}"
+                        maxLength={2}
+                        placeholder="0"
+                        className="fb-exact-input"
+                        aria-label={isFa ? `تعداد گل ${m.away_team}` : `${m.away_team} goals`}
+                        value={awayScore}
+                        disabled={pick.isPending || withdraw.isPending}
+                        onChange={(e) => handleScoreChange(e.target.value, setAwayScore)}
+                      />
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    data-testid={`football-submit-${m.id}`}
+                    className="fb-submit-btn"
+                    disabled={!canSubmitExact || withdraw.isPending}
+                  >
+                    {pick.isPending && <span className="fb-inline-spinner" aria-hidden="true" />}
+                    <span>
+                      {m.choice
+                        ? isFa
+                          ? 'به‌روزرسانی پیش‌بینی'
+                          : 'Update Prediction'
+                        : isFa
+                          ? 'ثبت پیش‌بینی'
+                          : 'Submit Prediction'}
+                    </span>
+                  </button>
+                </form>
+              ) : (
+                <div className="fb-outcome-grid" dir="ltr">
+                  {[
+                    { id: 'home', text: m.home_team },
+                    { id: 'draw', text: isFa ? 'مساوی' : 'Draw' },
+                    { id: 'away', text: m.away_team },
+                  ].map((opt) => {
+                    const isSelected = choice === opt.id;
+                    const isSubmittingThis = pick.isPending && isSelected;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`football-submit-${m.id}-${opt.id}`}
+                        className={`fb-outcome-btn ${isSelected ? 'is-selected' : ''}`}
+                        aria-pressed={isSelected}
+                        disabled={pick.isPending || withdraw.isPending}
+                        onClick={() => handleOutcomePick(opt.id)}
+                      >
+                        {isSubmittingThis ? (
+                          <span className="fb-inline-spinner" aria-hidden="true" />
+                        ) : (
+                          <span className="fb-outcome-label" dir={textDir}>
+                            {opt.text}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {m.choice && formattedSavedChoice && (
+                <div className="fb-drawer-footer">
+                  <span className="fb-saved-pick">
+                    {isFa ? 'پیش‌بینی ثبت‌شده:' : 'Saved pick:'}{' '}
+                    <b dir={m.prediction_mode === 'exact' ? 'ltr' : textDir}>
+                      {formattedSavedChoice}
+                    </b>
+                  </span>
                   <button
                     type="button"
-                    className={choice === t.id ? 'btn-primary' : 'btn-secondary'}
-                    aria-pressed={choice === t.id}
-                    key={t.id}
-                    onClick={() => setChoice(t.id)}
+                    className="fb-withdraw-btn"
+                    disabled={withdraw.isPending || pick.isPending}
+                    onClick={async () => {
+                      if (
+                        await confirm(
+                          isFa
+                            ? 'از این مسابقه انصراف می‌دهید؟ پیش‌بینی ثبت‌شده حذف می‌شود.'
+                            : 'Withdraw from this match? Your saved prediction will be removed.',
+                        )
+                      ) {
+                        withdraw.mutate();
+                      }
+                    }}
                   >
-                    {t.badge && <Badge badge={t.badge} />} {t.name}
+                    <FiX aria-hidden="true" />
+                    <span>{isFa ? 'انصراف' : 'Withdraw'}</span>
                   </button>
-                ))}
-              </div>
-            )}
-            <div className="flex gap-2">
-              <button
-                className="btn-primary"
-                disabled={pick.isPending || (m.prediction_mode !== 'exact' && !choice)}
-              >
-                <FiSave />
-                {m.choice ? 'ذخیرهٔ تغییرات' : 'تأیید پیش‌بینی'}
-              </button>
-              <button
-                type="button"
-                disabled={pick.isPending}
-                className="btn-ghost"
-                onClick={() => setEditing(false)}
-              >
-                <FiX />
-                بستن ویرایش
-              </button>
+                </div>
+              )}
+
+              {pick.isError && (
+                <p className="fb-inline-alert" role="alert">
+                  {isFa
+                    ? 'ثبت نشد. پیش‌بینی فعلی و مهلت مسابقه را بررسی کنید.'
+                    : 'Could not save prediction. Check the current pick and deadline.'}
+                </p>
+              )}
+              {withdraw.isError && (
+                <p className="fb-inline-alert" role="alert">
+                  {isFa
+                    ? 'انصراف ثبت نشد. مهلت مسابقه را بررسی کنید.'
+                    : 'Could not withdraw. Check the match deadline.'}
+                </p>
+              )}
             </div>
-          </form>
-        )}
-        {pick.isError && <p role="alert">ثبت نشد. پیش‌بینی فعلی و مهلت مسابقه را بررسی کنید.</p>}
-      </article>
-    </div>
+          </div>
+        </div>
+      )}
+
+      {/* Locked notice when match is still open/active/live but prediction window closed */}
+      {!can && isOpenLike && (
+        <div className="fb-locked-notice">
+          <FiClock className="fb-locked-icon" aria-hidden="true" />
+          <span>
+            {isLiveNow
+              ? isFa
+                ? 'مسابقه شروع شده — ثبت پیش‌بینی بسته است.'
+                : 'Match started — predictions are closed.'
+              : isFa
+                ? 'ثبت پیش‌بینی برای این مسابقه بسته است.'
+                : 'Predictions are closed for this match.'}
+          </span>
+        </div>
+      )}
+
+      {/* Existing reward status banner for drawn matches */}
+      {m.status === 'drawn' && m.is_winner ? (
+        <div className="fb-reward-banner is-winner">
+          <FiAward className="fb-reward-icon" aria-hidden="true" />
+          <span>
+            {isFa
+              ? `برنده شدید${m.reward_status === 'delivered' ? ' · جایزه تحویل شد' : ' · جایزه در انتظار تحویل است'}`
+              : `You won${m.reward_status === 'delivered' ? ' · Prize delivered' : ' · Prize pending delivery'}`}
+          </span>
+        </div>
+      ) : m.status === 'drawn' && m.choice ? (
+        <p className="fb-reward-banner is-missed">
+          {isFa ? 'این بار برنده نشدید.' : 'Not a winner this time.'}
+        </p>
+      ) : null}
+
+      <WinnersModal
+        match={m}
+        localizedTitle={localizedTitle}
+        lang={lang}
+        open={winnersOpen}
+        onClose={() => setWinnersOpen(false)}
+      />
+    </article>
   );
 }
+
 export default function FootballMatches({ showEmpty = false }: { showEmpty?: boolean }) {
+  const { i18n } = useTranslation();
+  const lang = resolveFootballLang(i18n.language);
+  const isFa = lang === 'fa';
+  const textDir = isFa ? 'rtl' : 'ltr';
+
   const { matchId } = useParams();
   const [section, setSection] = useState<'available' | 'closed'>('available');
   const [page, setPage] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+
   const alerts = useQuery({
     queryKey: ['football-alerts'],
     queryFn: async () =>
@@ -230,142 +449,217 @@ export default function FootballMatches({ showEmpty = false }: { showEmpty?: boo
     retry: false,
     refetchInterval: 30000,
   });
+
   const pageCount = Math.max(1, Math.ceil((q.data?.total ?? 0) / MATCH_PAGE_SIZE));
   const firstItem = (q.data?.total ?? 0) === 0 ? 0 : page * MATCH_PAGE_SIZE + 1;
   const lastItem = Math.min((page + 1) * MATCH_PAGE_SIZE, q.data?.total ?? 0);
+  const numFmt = (n: number) => (isFa ? n.toLocaleString('fa-IR') : String(n));
+
   useEffect(() => {
     if (page >= pageCount) setPage(Math.max(0, pageCount - 1));
   }, [page, pageCount]);
-  if (q.isError && (q.error as { response?: { status: number } }).response?.status === 404)
+
+  if (q.isError && (q.error as { response?: { status: number } }).response?.status === 404) {
     return showEmpty ? (
-      <p className="card col-span-full py-8 text-center text-dark-400">مسابقه‌ای در دسترس نیست.</p>
+      <div className="fb-state-card col-span-full" dir={textDir}>
+        {isFa ? 'مسابقه‌ای در دسترس نیست.' : 'No matches available.'}
+      </div>
     ) : null;
+  }
+
   return (
-    <section dir="rtl" className="contents">
+    <section dir={textDir} className="contents">
       {matchId && (
-        <Link className="btn-ghost" to="/contests">
-          همهٔ مسابقه‌ها
-        </Link>
+        <div className="col-span-full">
+          <Link className="fb-back-link" to="/contests">
+            {isFa ? 'همهٔ مسابقه‌ها' : 'All matches'}
+          </Link>
+        </div>
       )}
-      <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <GamepadIcon className="h-5 w-5 text-accent-400" />
-          پیش‌بینی فوتبال
+
+      {/* Section Header */}
+      <div className="fb-section-header col-span-full">
+        <h2 className="fb-section-title">
+          <GamepadIcon className="h-5 w-5 text-[#72FF3A]" />
+          <span>{isFa ? 'پیش‌بینی فوتبال' : 'Football Predictions'}</span>
         </h2>
         {alerts.data?.available && (
           <button
             type="button"
-            className="btn-ghost !px-2 !py-1 !text-xs"
+            className={`fb-alerts-btn ${alerts.data.enabled ? 'is-enabled' : ''}`}
             disabled={changeAlerts.isPending}
             onClick={() => changeAlerts.mutate(!alerts.data.enabled)}
           >
-            {alerts.data.enabled ? '🔕 خاموش کردن اعلان مسابقه‌ها' : '🔔 اطلاع از مسابقه‌های جدید'}
+            {alerts.data.enabled ? (
+              <>
+                <FiBellOff aria-hidden="true" />
+                <span>{isFa ? 'خاموش کردن اعلان مسابقه‌ها' : 'Disable match alerts'}</span>
+              </>
+            ) : (
+              <>
+                <FiBell aria-hidden="true" />
+                <span>{isFa ? 'اطلاع از مسابقه‌های جدید' : 'Notify new matches'}</span>
+              </>
+            )}
           </button>
         )}
       </div>
-      {changeAlerts.isError && <p role="alert">تغییر اعلان ذخیره نشد.</p>}
+
+      {changeAlerts.isError && (
+        <p className="fb-inline-alert col-span-full" role="alert">
+          {isFa ? 'تغییر اعلان ذخیره نشد.' : 'Could not update alert preference.'}
+        </p>
+      )}
+
+      {/* Segmented Tabs + Search */}
       {!matchId && (
-        <div className="col-span-full space-y-3 rounded-2xl border border-dark-700/70 bg-dark-900/50 p-3">
-          <div className="flex flex-wrap gap-2" aria-label="دسته مسابقه‌ها">
+        <div className="fb-controls-wrap col-span-full">
+          <div
+            className="fb-tabs-bar"
+            role="tablist"
+            aria-label={isFa ? 'دسته مسابقه‌ها' : 'Match categories'}
+          >
             <button
               type="button"
-              aria-pressed={section === 'available'}
-              className={section === 'available' ? 'btn-primary' : 'btn-secondary'}
+              role="tab"
+              aria-selected={section === 'available'}
+              className={`fb-tab-btn ${section === 'available' ? 'is-active' : ''}`}
               onClick={() => {
                 setSection('available');
                 setPage(0);
               }}
             >
-              قابل پیش‌بینی
+              <span>{isFa ? 'قابل پیش‌بینی' : 'Upcoming & Live'}</span>
+              {section === 'available' && !q.isLoading && !q.isError && q.data && (
+                <span className="fb-tab-count">({numFmt(q.data.total)})</span>
+              )}
             </button>
             <button
               type="button"
-              aria-pressed={section === 'closed'}
-              className={section === 'closed' ? 'btn-primary' : 'btn-secondary'}
+              role="tab"
+              aria-selected={section === 'closed'}
+              className={`fb-tab-btn ${section === 'closed' ? 'is-active' : ''}`}
               onClick={() => {
                 setSection('closed');
                 setPage(0);
               }}
             >
-              نتایج و مسابقه‌های بسته
+              <span>{isFa ? 'نتایج و مسابقه‌های بسته' : 'Finished'}</span>
+              {section === 'closed' && !q.isLoading && !q.isError && q.data && (
+                <span className="fb-tab-count">({numFmt(q.data.total)})</span>
+              )}
             </button>
           </div>
+
           <form
             role="search"
-            className="flex flex-wrap gap-2"
+            className="fb-search-row"
             onSubmit={(e) => {
               e.preventDefault();
               setSearch(searchInput.trim());
               setPage(0);
             }}
           >
-            <input
-              type="search"
-              className="input min-w-0 flex-1"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="جست‌وجوی نام مسابقه یا تیم"
-              aria-label="جست‌وجوی مسابقه‌ها"
-            />
-            <button type="submit" className="btn-secondary">
-              جست‌وجو
+            <div className="fb-search-input-wrap">
+              <FiSearch className="fb-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="fb-search-input"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={isFa ? 'جست‌وجوی نام مسابقه یا تیم' : 'Search match or team'}
+                aria-label={isFa ? 'جست‌وجوی مسابقه‌ها' : 'Search matches'}
+              />
+            </div>
+            <button type="submit" className="fb-search-btn">
+              {isFa ? 'جست‌وجو' : 'Search'}
             </button>
             {search && (
               <button
                 type="button"
-                className="btn-ghost"
+                className="fb-search-clear"
                 onClick={() => {
                   setSearchInput('');
                   setSearch('');
                   setPage(0);
                 }}
               >
-                پاک‌کردن جست‌وجو
+                {isFa ? 'پاک‌کردن' : 'Clear'}
               </button>
             )}
           </form>
         </div>
       )}
-      {q.isLoading
-        ? 'در حال دریافت مسابقه‌ها…'
-        : q.isError
-          ? 'دریافت مسابقه‌ها ناموفق بود.'
-          : !q.data?.items.length
-            ? matchId
-              ? showEmpty
-                ? 'این مسابقه در دسترس نیست.'
-                : null
-              : search
+
+      {/* States: Loading / Error / Empty / Match Cards */}
+      {q.isLoading ? (
+        <div className="fb-state-card col-span-full" role="status">
+          <span className="fb-inline-spinner" aria-hidden="true" />
+          <span>{isFa ? 'در حال دریافت مسابقه‌ها…' : 'Loading matches…'}</span>
+        </div>
+      ) : q.isError ? (
+        <div className="fb-state-card is-error col-span-full" role="alert">
+          <span>{isFa ? 'دریافت مسابقه‌ها ناموفق بود.' : 'Failed to load football matches.'}</span>
+          <button type="button" className="fb-retry-btn" onClick={() => void q.refetch()}>
+            <FiRefreshCw aria-hidden="true" />
+            <span>{isFa ? 'تلاش دوباره' : 'Retry'}</span>
+          </button>
+        </div>
+      ) : !q.data?.items.length ? (
+        matchId ? (
+          showEmpty ? (
+            <div className="fb-state-card col-span-full">
+              {isFa ? 'این مسابقه در دسترس نیست.' : 'This match is not available.'}
+            </div>
+          ) : null
+        ) : (
+          <div className="fb-state-card col-span-full">
+            {search
+              ? isFa
                 ? 'مسابقه‌ای با این جست‌وجو پیدا نشد.'
-                : section === 'available'
+                : 'No matches found for this search.'
+              : section === 'available'
+                ? isFa
                   ? 'فعلاً مسابقهٔ قابل پیش‌بینی وجود ندارد.'
-                  : 'نتیجه یا مسابقهٔ بسته‌ای برای نمایش نیست.'
-            : q.data.items.map((m) => <MatchCard key={m.id} m={m} />)}
+                  : 'No upcoming or live matches right now.'
+                : isFa
+                  ? 'نتیجه یا مسابقهٔ بسته‌ای برای نمایش نیست.'
+                  : 'No finished matches to display.'}
+          </div>
+        )
+      ) : (
+        q.data.items.map((m) => <MatchCard key={m.id} m={m} />)
+      )}
+
+      {/* Pagination Bar */}
       {!matchId && !q.isLoading && !q.isError && (q.data?.total ?? 0) > 0 && (
-        <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dark-700/60 px-3 py-2 text-sm">
-          <span className="text-dark-400">
-            نمایش {firstItem.toLocaleString('fa-IR')} تا {lastItem.toLocaleString('fa-IR')} از{' '}
-            {(q.data?.total ?? 0).toLocaleString('fa-IR')} مسابقه
+        <div className="fb-pagination col-span-full">
+          <span className="fb-pagination-info">
+            {isFa
+              ? `نمایش ${numFmt(firstItem)} تا ${numFmt(lastItem)} از ${numFmt(q.data?.total ?? 0)} مسابقه`
+              : `Showing ${numFmt(firstItem)}–${numFmt(lastItem)} of ${numFmt(q.data?.total ?? 0)}`}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="fb-pagination-actions">
             <button
               type="button"
-              className="btn-secondary !px-3 !py-1"
+              className="fb-page-btn"
               disabled={page === 0}
               onClick={() => setPage((value) => Math.max(0, value - 1))}
             >
-              قبلی
+              {isFa ? 'قبلی' : 'Prev'}
             </button>
-            <span className="text-dark-400">
-              صفحه {(page + 1).toLocaleString('fa-IR')} از {pageCount.toLocaleString('fa-IR')}
+            <span className="fb-pagination-info">
+              {isFa
+                ? `صفحه ${numFmt(page + 1)} از ${numFmt(pageCount)}`
+                : `Page ${numFmt(page + 1)} of ${numFmt(pageCount)}`}
             </span>
             <button
               type="button"
-              className="btn-secondary !px-3 !py-1"
+              className="fb-page-btn"
               disabled={page + 1 >= pageCount}
               onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
             >
-              بعدی
+              {isFa ? 'بعدی' : 'Next'}
             </button>
           </div>
         </div>

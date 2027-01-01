@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FiAward, FiBell, FiBellOff, FiClock, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
+import { FiBell, FiBellOff, FiClock, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import { GamepadIcon } from '@/components/icons';
 import client from '../api/client';
@@ -366,17 +366,8 @@ function MatchCard({ m }: { m: Match }) {
         </div>
       )}
 
-      {/* Existing reward status banner for drawn matches */}
-      {m.status === 'drawn' && m.is_winner ? (
-        <div className="fb-reward-banner is-winner">
-          <FiAward className="fb-reward-icon" aria-hidden="true" />
-          <span>
-            {isFa
-              ? `برنده شدید${m.reward_status === 'delivered' ? ' · جایزه تحویل شد' : ' · جایزه در انتظار تحویل است'}`
-              : `You won${m.reward_status === 'delivered' ? ' · Prize delivered' : ' · Prize pending delivery'}`}
-          </span>
-        </div>
-      ) : m.status === 'drawn' && m.choice ? (
+      {/* Existing missed status banner for drawn matches (winner message now lives on the gold card) */}
+      {m.status === 'drawn' && !m.is_winner && m.choice ? (
         <p className="fb-reward-banner is-missed">
           {isFa ? 'این بار برنده نشدید.' : 'Not a winner this time.'}
         </p>

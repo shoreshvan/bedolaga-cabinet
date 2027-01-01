@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { FiAward, FiCheck, FiClock, FiMinus, FiPlus, FiUsers } from 'react-icons/fi';
 import stadiumBg from '../assets/football-stadium-bg.jpg';
+import stadiumWinnerGoldBg from '../assets/football-stadium-winner-gold-bg.jpg';
 import client from '../api/client';
 import { Badge, type Match } from './footballTeams';
 import BroadcastCrest from './football/BroadcastCrest';
@@ -193,12 +194,15 @@ function BroadcastBoard({
   const [inView, setInView] = useState(true);
   const [now, setNow] = useState(() => Date.now());
 
-  // Reactive read of cached winners without triggering an automatic network call.
+  // Fetch public winners automatically once a match is drawn so names show on the card
+  // and stay cached for instant opening inside the winners modal.
   const cachedWinnersQuery = useQuery<PublicWinnerList>({
     queryKey: ['football-public-winners', m.id],
     queryFn: async () =>
       (await client.get<PublicWinnerList>(`/cabinet/football/matches/${m.id}/winners`)).data,
-    enabled: false,
+    enabled: m.status === 'drawn',
+    staleTime: 60_000,
+    retry: false,
   });
 
   // Dynamic font scaling: clamp(cardWidth / 360, 0.85, 1.45)
@@ -237,6 +241,7 @@ function BroadcastBoard({
   const isLive = !isFinal && !isVoid && !Number.isNaN(startsAtMs) && now >= startsAtMs;
   const isUpcoming = !isFinal && !isVoid && !isLive;
   const isPredictable = isInteractive && !isFinal && !isVoid;
+  const isWinnerCard = m.status === 'drawn' && m.is_winner === true;
 
   // 1-second timer runs only when card is visible, tab active, and match is open/upcoming.
   useEffect(() => {
@@ -304,15 +309,19 @@ function BroadcastBoard({
 
   // Winners summary
   const winnerItems = cachedWinnersQuery.data?.items ?? [];
-  const winnerTotal = cachedWinnersQuery.data?.total ?? m.winner_count ?? 0;
+  const winnerTotal = cachedWinnersQuery.data?.total ?? m.winner_count ?? winnerItems.length;
+  const hasWinnerInfo = winnerItems.length > 0 || winnerTotal > 0;
   const canOpenWinners = Boolean(
-    onOpenWinners && m.status === 'drawn' && (winnerTotal > 0 || winnerItems.length > 0),
+    onOpenWinners && m.status === 'drawn' && (hasWinnerInfo || cachedWinnersQuery.isError),
   );
 
   // Status pill configuration
-  let statusVariant: 'final' | 'live' | 'void' | 'open' | 'closed' = 'open';
+  let statusVariant: 'winner' | 'final' | 'live' | 'void' | 'open' | 'closed' = 'open';
   let statusLabel = isFa ? 'شروع تا' : 'Starts In';
-  if (isFinal) {
+  if (isWinnerCard) {
+    statusVariant = 'winner';
+    statusLabel = isFa ? 'برنده شدید!' : 'You Won!';
+  } else if (isFinal) {
     statusVariant = 'final';
     statusLabel = isFa ? 'نتیجه نهایی' : 'Final Score';
   } else if (isVoid) {
@@ -331,7 +340,16 @@ function BroadcastBoard({
 
   // Bottom hint strip text
   let hintText = '';
-  if (isFinal) {
+  if (isWinnerCard) {
+    hintText =
+      m.reward_status === 'delivered'
+        ? isFa
+          ? 'تبریک! پیش‌بینی شما درست بود و جایزه به حسابتان اضافه شد'
+          : 'Congrats! Your pick won and your prize has been delivered!'
+        : isFa
+          ? 'تبریک! شما برنده شدید — جایزه‌تان در صف تحویل است'
+          : 'Congrats! You won — your prize is pending delivery!';
+  } else if (isFinal) {
     hintText = isFa ? 'نتیجه نهایی ثبت شد' : 'Final score recorded';
   } else if (isVoid) {
     hintText = isFa ? 'مسابقه لغو شد' : 'Match voided';
@@ -345,11 +363,18 @@ function BroadcastBoard({
     <div
       ref={cardRef}
       dir="ltr"
-      className={`fb-card ${isVoid ? 'is-void' : ''} ${drawerOpen ? 'is-drawer-open' : ''}`}
+      className={`fb-card ${isVoid ? 'is-void' : ''} ${isWinnerCard ? 'is-winner' : ''} ${drawerOpen ? 'is-drawer-open' : ''}`}
       style={{ '--fb-scale': String(scale) } as React.CSSProperties}
     >
       {/* Exact 1:1 cleaned broadcast stadium template artwork */}
-      <img src={stadiumBg} alt="" className="fb-card-bg" aria-hidden="true" draggable={false} />
+      <img
+        src={isWinnerCard ? stadiumWinnerGoldBg : stadiumBg}
+        alt=""
+        className="fb-card-bg"
+        aria-hidden="true"
+        draggable={false}
+      />
+      {isWinnerCard && <span className="fb-winner-shimmer" aria-hidden="true" />}
 
       {/* SLOT 1: Top Competition Banner Plaque (title only; date/time shown inside center shield) */}
       <div className="fb-slot-banner" dir={textDir}>
@@ -410,6 +435,7 @@ function BroadcastBoard({
 
       {/* SLOT 7: Overlapping Status Pill (x: 0.394w, y: 0.542h, w: 0.212w, h: 0.076h) */}
       <div className={`fb-slot-status is-${statusVariant}`} dir={textDir}>
+        {statusVariant === 'winner' && <FiAward className="fb-status-icon" aria-hidden="true" />}
         {statusVariant === 'final' && <FiCheck className="fb-status-icon" aria-hidden="true" />}
         {statusVariant === 'live' && <span className="fb-live-dot" aria-hidden="true" />}
         {(statusVariant === 'open' || statusVariant === 'closed') && (
@@ -432,8 +458,8 @@ function BroadcastBoard({
         <div className="fb-tel-sub">
           {isFinal
             ? isFa
-              ? `برندگان: ${numFmt(m.winner_count ?? 0)}/${numFmt(m.max_winners)}`
-              : `Winners: ${numFmt(m.winner_count ?? 0)}/${numFmt(m.max_winners)}`
+              ? `برندگان: ${numFmt(winnerTotal)}/${numFmt(m.max_winners)}`
+              : `Winners: ${numFmt(winnerTotal)}/${numFmt(m.max_winners)}`
             : isFa
               ? `حداکثر برنده: ${numFmt(m.max_winners)}`
               : `Max winners: ${numFmt(m.max_winners)}`}
@@ -516,6 +542,11 @@ function BroadcastBoard({
                 {isFa ? `مشاهده همه (${numFmt(winnerTotal)})` : `View all (${numFmt(winnerTotal)})`}
               </span>
             </>
+          ) : cachedWinnersQuery.isError ? (
+            <>
+              <span className="fb-tel-sub">{isFa ? 'خطا در دریافت' : 'Load failed'}</span>
+              <span className="fb-tel-view-all">{isFa ? 'تلاش دوباره' : 'Retry'}</span>
+            </>
           ) : (
             <>
               <span className="fb-tel-winners-count">
@@ -538,15 +569,20 @@ function BroadcastBoard({
                 ? isFa
                   ? 'پس از نتیجه'
                   : 'After result'
-                : isFa
-                  ? 'بدون برنده'
-                  : 'None'}
+                : m.status === 'drawn' && cachedWinnersQuery.isPending
+                  ? isFa
+                    ? 'در حال دریافت…'
+                    : 'Loading…'
+                  : isFa
+                    ? 'بدون برنده'
+                    : 'None'}
           </span>
         </div>
       )}
 
       {/* SLOT 9: Bottom Hint Strip (x: 0.095w, y: 0.824h, w: 0.810w, h: 0.078h) */}
       <div className="fb-slot-hint" dir={textDir}>
+        {isWinnerCard && <FiAward className="fb-hint-award-icon" aria-hidden="true" />}
         <span>{hintText}</span>
       </div>
     </div>

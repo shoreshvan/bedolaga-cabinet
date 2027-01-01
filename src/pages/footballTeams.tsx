@@ -94,32 +94,34 @@ export function TeamPicker({
     .filter((t) => `${t.name} ${t.search}`.toLowerCase().includes(query.trim().toLowerCase()))
     .slice(0, 30);
   return (
-    <fieldset className="rounded-2xl border border-dark-700 p-3 space-y-2">
-      <legend>{label}</legend>
-      <select
-        aria-label={`نوع ${label}`}
-        className="input"
-        value={kind}
-        onChange={(e) => {
-          setKind(e.target.value);
-          setQuery('');
-          setName('');
-          setBadge('');
-        }}
-      >
-        <option value="club">باشگاه</option>
-        <option value="country">تیم ملی</option>
-      </select>
-      <input
-        className="input"
-        placeholder={kind === 'club' ? 'جست‌وجوی نام لاتین باشگاه' : 'جست‌وجوی کشور'}
-        aria-label={`جست‌وجوی ${label}`}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+    <fieldset className={`fba-team-picker ${side === 'home' ? 'is-home' : 'is-away'}`}>
+      <legend className="fba-team-legend">{label}</legend>
+      <div className="fba-team-row-top">
+        <select
+          aria-label={`نوع ${label}`}
+          className="fba-input fba-team-kind"
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value);
+            setQuery('');
+            setName('');
+            setBadge('');
+          }}
+        >
+          <option value="club">باشگاه</option>
+          <option value="country">تیم ملی</option>
+        </select>
+        <input
+          className="fba-input fba-team-search"
+          placeholder={kind === 'club' ? 'جست‌وجوی لاتین باشگاه…' : 'جست‌وجوی کشور…'}
+          aria-label={`جست‌وجوی ${label}`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
       <select
         aria-label={`انتخاب نشان ${label}`}
-        className="input"
+        className="fba-input"
         value={badge}
         onChange={(e) => {
           const t = options.find((t) => t.badge === e.target.value);
@@ -127,7 +129,7 @@ export function TeamPicker({
           setName(t?.name ?? '');
         }}
       >
-        <option value="">انتخاب نشان</option>
+        <option value="">انتخاب نشان از فهرست…</option>
         {options
           .filter((t) => t.badge === badge && !matches.includes(t))
           .concat(matches)
@@ -137,10 +139,12 @@ export function TeamPicker({
             </option>
           ))}
       </select>
-      <label className="flex items-center gap-2">
-        <Badge badge={badge} />
+      <label className="fba-team-preview-row">
+        <span className="fba-team-badge-box">
+          <Badge badge={badge} />
+        </span>
         <input
-          className="input"
+          className="fba-input min-w-0 flex-1"
           aria-label={`نام نمایشی ${label}`}
           placeholder="نام نمایشی تیم"
           required

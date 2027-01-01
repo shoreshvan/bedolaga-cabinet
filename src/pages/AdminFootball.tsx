@@ -3,20 +3,25 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   FiAward,
+  FiBell,
   FiChevronDown,
   FiEdit2,
   FiEye,
   FiEyeOff,
   FiLock,
   FiPlus,
+  FiRefreshCw,
   FiSave,
+  FiSearch,
   FiSlash,
+  FiTag,
   FiUsers,
   FiX,
 } from 'react-icons/fi';
 import { useNativeDialog } from '../platform/hooks/useNativeDialog';
 import client from '../api/client';
 import { TeamPicker, type Catalog, type Match } from './footballTeams';
+
 interface AnnouncementInfo {
   text: string;
   channel: string | null;
@@ -24,10 +29,12 @@ interface AnnouncementInfo {
   subscribers_requested: boolean;
   counts: Record<string, number>;
 }
+
 interface MatchPage {
   items: Match[];
   total: number;
 }
+
 interface WinnerInfo {
   prediction_id: number;
   user_id: number;
@@ -38,8 +45,27 @@ interface WinnerInfo {
   reward_status: string | null;
   subscription_id: number | null;
 }
+
 type MatchStateFilter = 'all' | 'open' | 'closed' | 'drawn' | 'void' | 'archived';
+
 const MATCH_PAGE_SIZE = 10;
+
+const STATE_FILTERS: { id: MatchStateFilter; label: string }[] = [
+  { id: 'all', label: 'همه' },
+  { id: 'open', label: 'باز' },
+  { id: 'closed', label: 'بسته' },
+  { id: 'drawn', label: 'قرعه‌کشی' },
+  { id: 'void', label: 'لغوشده' },
+  { id: 'archived', label: 'بایگانی' },
+];
+
+function formatPrizeShort(match: Match): string {
+  const val = match.prize_value.toLocaleString('fa-IR');
+  if (match.prize_type === 'traffic' || match.prize_type === 'gb') return `${val} گیگ`;
+  if (match.prize_type === 'subscription') return `اشتراک ${val} روزه`;
+  return `${val} روز`;
+}
+
 function Announcement({ id, onClose }: { id: number; onClose: () => void }) {
   const url = `/cabinet/football/admin/matches/${id}/announcement`;
   const q = useQuery({
@@ -47,15 +73,16 @@ function Announcement({ id, onClose }: { id: number; onClose: () => void }) {
     queryFn: async () => (await client.get<AnnouncementInfo>(url)).data,
     refetchInterval: 5000,
   });
-  const [channel, setChannel] = useState(false),
-    [subscribers, setSubscribers] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [channel, setChannel] = useState(false);
+  const [subscribers, setSubscribers] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const data = q.data;
   const destinations = [
     ...(channel && data?.channel && !data.channel_requested ? ['channel'] : []),
     ...(subscribers && !data?.subscribers_requested ? ['subscribers'] : []),
   ];
+
   async function send() {
     setBusy(true);
     setError('');
@@ -70,61 +97,110 @@ function Announcement({ id, onClose }: { id: number; onClose: () => void }) {
       setBusy(false);
     }
   }
+
   return (
-    <section className="card space-y-3 p-5">
-      <h2 className="font-bold">پیش‌نمایش اعلان مسابقه</h2>
+    <section className="fba-panel fba-announcement">
+      <div className="fba-panel-head">
+        <div className="fba-panel-title-wrap">
+          <span className="fba-panel-icon is-gold" aria-hidden="true">
+            <FiBell />
+          </span>
+          <h2 className="fba-panel-title">پیش‌نمایش اعلان مسابقه</h2>
+        </div>
+        <button
+          type="button"
+          className="fba-icon-close"
+          onClick={onClose}
+          aria-label="بستن پیش‌نمایش اعلان"
+        >
+          <FiX aria-hidden="true" />
+        </button>
+      </div>
+
       {data ? (
-        <>
-          <p className="whitespace-pre-line rounded-xl border border-dark-700 p-3">{data.text}</p>
-          <p>دکمهٔ پیام: ⚽ شرکت در پیش‌بینی</p>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={channel && !data.channel_requested}
-              disabled={!data.channel || data.channel_requested || busy}
-              onChange={(e) => setChannel(e.target.checked)}
-            />
-            کانال {data.channel ?? 'تنظیم نشده'}
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={subscribers && !data.subscribers_requested}
-              disabled={data.subscribers_requested || busy}
-              onChange={(e) => setSubscribers(e.target.checked)}
-            />
-            اعضایی که اعلان را فعال کرده‌اند
-          </label>
+        <div className="space-y-3">
+          <div className="fba-announce-preview">
+            <p className="whitespace-pre-line">{data.text}</p>
+            <span className="fba-announce-cta">⚽ شرکت در پیش‌بینی</span>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label
+              className={`fba-check-pill ${!data.channel || data.channel_requested ? 'is-disabled' : ''}`}
+            >
+              <input
+                type="checkbox"
+                checked={channel && !data.channel_requested}
+                disabled={!data.channel || data.channel_requested || busy}
+                onChange={(e) => setChannel(e.target.checked)}
+              />
+              <span className="truncate">کانال: {data.channel ?? 'تنظیم نشده'}</span>
+            </label>
+            <label className={`fba-check-pill ${data.subscribers_requested ? 'is-disabled' : ''}`}>
+              <input
+                type="checkbox"
+                checked={subscribers && !data.subscribers_requested}
+                disabled={data.subscribers_requested || busy}
+                onChange={(e) => setSubscribers(e.target.checked)}
+              />
+              <span className="truncate">اعضایی که اعلان را فعال کرده‌اند</span>
+            </label>
+          </div>
+
           {(['channel', 'subscribers'] as const).map(
             (dest) =>
               data[dest === 'channel' ? 'channel_requested' : 'subscribers_requested'] && (
-                <p key={dest}>
-                  {dest === 'channel' ? 'کانال' : 'اعضا'} · ارسال شده{' '}
-                  {data.counts[`${dest}_sent`] ?? 0} · در صف {data.counts[`${dest}_queued`] ?? 0} ·
-                  ناموفق {data.counts[`${dest}_failed`] ?? 0} · در انتظار تأیید{' '}
-                  {(data.counts[`${dest}_sending`] ?? 0) + (data.counts[`${dest}_unknown`] ?? 0)} ·
-                  رد شده {data.counts[`${dest}_skipped`] ?? 0}
-                </p>
+                <div key={dest} className="fba-announce-stats">
+                  <span className="fba-stat-title">{dest === 'channel' ? 'کانال' : 'اعضا'}:</span>
+                  <span className="fba-stat-chip is-ok">
+                    ارسال شده {(data.counts[`${dest}_sent`] ?? 0).toLocaleString('fa-IR')}
+                  </span>
+                  <span className="fba-stat-chip">
+                    در صف {(data.counts[`${dest}_queued`] ?? 0).toLocaleString('fa-IR')}
+                  </span>
+                  <span className="fba-stat-chip is-err">
+                    ناموفق {(data.counts[`${dest}_failed`] ?? 0).toLocaleString('fa-IR')}
+                  </span>
+                  <span className="fba-stat-chip is-warn">
+                    انتظار{' '}
+                    {(
+                      (data.counts[`${dest}_sending`] ?? 0) + (data.counts[`${dest}_unknown`] ?? 0)
+                    ).toLocaleString('fa-IR')}
+                  </span>
+                  <span className="fba-stat-chip">
+                    رد شده {(data.counts[`${dest}_skipped`] ?? 0).toLocaleString('fa-IR')}
+                  </span>
+                </div>
               ),
           )}
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy || !destinations.length}
-            onClick={() => void send()}
-          >
-            📣 تأیید و ارسال اعلان
-          </button>
-        </>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="fba-btn fba-btn-primary"
+              disabled={busy || !destinations.length}
+              onClick={() => void send()}
+            >
+              <FiBell aria-hidden="true" />
+              <span>تأیید و ارسال اعلان</span>
+            </button>
+            <button type="button" className="fba-btn fba-btn-ghost" onClick={onClose}>
+              بستن
+            </button>
+          </div>
+        </div>
       ) : q.isError ? (
-        'دریافت پیش‌نمایش ناموفق بود.'
+        <p role="alert" className="fba-alert is-error">
+          دریافت پیش‌نمایش ناموفق بود.
+        </p>
       ) : (
-        'در حال دریافت…'
+        <p className="fba-muted-note">در حال دریافت…</p>
       )}
-      {error && <p role="alert">{error}</p>}
-      <button type="button" className="btn-ghost" onClick={onClose}>
-        بستن
-      </button>
+      {error && (
+        <p role="alert" className="fba-alert is-error">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
@@ -138,14 +214,16 @@ function WinnerDisclosure({ match }: { match: Match }) {
     enabled: open,
     retry: false,
   });
+
   const statusLabel = (status: string | null) =>
     status === 'delivered'
-      ? 'جایزه تحویل شد'
+      ? 'تحویل شد'
       : status === 'applied'
-        ? 'در حال همگام‌سازی'
+        ? 'همگام‌سازی'
         : status === 'pending'
-          ? 'در انتظار تحویل'
-          : 'وضعیت جایزه نامشخص';
+          ? 'در انتظار'
+          : 'نامشخص';
+
   const predictionLabel = (choice: string) =>
     choice.includes('-')
       ? choice
@@ -161,54 +239,42 @@ function WinnerDisclosure({ match }: { match: Match }) {
             : choice;
 
   return (
-    <details
-      className="w-full rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 light:border-champagne-400/70 light:bg-champagne-200/60"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-amber-300 light:text-champagne-900">
-        <FiUsers className="h-4 w-4" />
-        مشاهدهٔ فهرست برندگان ({(match.winner_count ?? 0).toLocaleString('fa-IR')})
-        <FiChevronDown
-          className={`ms-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
+    <details className="fba-winners-box" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="fba-winners-summary">
+        <span className="inline-flex items-center gap-1.5">
+          <FiAward aria-hidden="true" />
+          فهرست برندگان ({(match.winner_count ?? 0).toLocaleString('fa-IR')})
+        </span>
+        <FiChevronDown className={`fba-chevron ${open ? 'is-open' : ''}`} aria-hidden="true" />
       </summary>
       {winners.isLoading ? (
-        <p className="mt-3 text-sm text-dark-400 light:text-champagne-700">
-          در حال دریافت فهرست برندگان…
-        </p>
+        <p className="fba-muted-note mt-2">در حال دریافت فهرست برندگان…</p>
       ) : winners.isError ? (
-        <p role="alert" className="mt-3 text-sm text-error-400">
+        <p role="alert" className="fba-alert is-error mt-2">
           دریافت فهرست برندگان ناموفق بود.
         </p>
       ) : !winners.data?.length ? (
-        <p className="mt-3 text-sm text-dark-400 light:text-champagne-700">
-          برای این مسابقه برنده‌ای ثبت نشده است.
-        </p>
+        <p className="fba-muted-note mt-2">برای این مسابقه برنده‌ای ثبت نشده است.</p>
       ) : (
-        <ol className="mt-3 space-y-2">
+        <ol className="fba-winners-list">
           {winners.data.map((winner, index) => (
-            <li
-              key={winner.prediction_id}
-              className="rounded-lg border border-dark-700/70 bg-dark-950/60 p-3 text-sm light:border-champagne-300/70 light:bg-white/60"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold text-dark-50 light:text-champagne-900">
-                    {`${(index + 1).toLocaleString('fa-IR')}. ${winner.display_name}`}
-                  </p>
-                  <p className="text-xs text-dark-400 light:text-champagne-700">
-                    {winner.username
-                      ? `@${winner.username}`
-                      : `شناسه کاربر ${winner.telegram_id ?? winner.user_id}`}
-                  </p>
-                </div>
-                <span className="rounded-full bg-dark-800 px-2 py-1 text-xs text-dark-300 light:bg-champagne-200 light:text-champagne-800">
-                  {statusLabel(winner.reward_status)}
-                </span>
+            <li key={winner.prediction_id} className="fba-winner-row">
+              <span className="fba-winner-rank">{(index + 1).toLocaleString('fa-IR')}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold text-slate-100 light:text-slate-900">
+                  {winner.display_name}
+                </p>
+                <p className="truncate text-[11px] text-slate-400 light:text-slate-600">
+                  {winner.username
+                    ? `@${winner.username}`
+                    : `شناسه ${winner.telegram_id ?? winner.user_id}`}
+                  {' · '}
+                  پیش‌بینی: {predictionLabel(winner.choice)}
+                </p>
               </div>
-              <p className="mt-2 text-xs text-dark-300 light:text-champagne-800">
-                پیش‌بینی: {predictionLabel(winner.choice)}
-              </p>
+              <span className={`fba-status-pill is-${winner.reward_status ?? 'muted'}`}>
+                {statusLabel(winner.reward_status)}
+              </span>
             </li>
           ))}
         </ol>
@@ -218,22 +284,25 @@ function WinnerDisclosure({ match }: { match: Match }) {
 }
 
 export default function AdminFootball() {
-  const cache = useQueryClient(),
-    { confirm } = useNativeDialog();
-  const [busy, setBusy] = useState(false),
-    [notice, setNotice] = useState(''),
-    [type, setType] = useState('days'),
-    [editing, setEditing] = useState<number | null>(null),
-    [formVersion, setFormVersion] = useState(0);
-  const [listPage, setListPage] = useState(0),
-    [listState, setListState] = useState<MatchStateFilter>('all'),
-    [searchInput, setSearchInput] = useState(''),
-    [search, setSearch] = useState('');
+  const cache = useQueryClient();
+  const { confirm } = useNativeDialog();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [type, setType] = useState('days');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
+  const [listPage, setListPage] = useState(0);
+  const [listState, setListState] = useState<MatchStateFilter>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
   const [detail, setDetail] = useState<Match | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+
   const start = detail ? new Date(detail.starts_at) : null;
   const localStart = start
     ? new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
     : '';
+
   const matches = useQuery<MatchPage>({
     queryKey: ['football-admin-matches', listState, search, listPage],
     queryFn: async (): Promise<MatchPage> => {
@@ -282,20 +351,24 @@ export default function AdminFootball() {
     retry: false,
     refetchInterval: 30000,
   });
+
   const matchLoadError = matches.error as {
     response?: { status?: number; data?: { detail?: string } };
   } | null;
   const listPageCount = Math.max(1, Math.ceil((matches.data?.total ?? 0) / MATCH_PAGE_SIZE));
   const firstListItem = matches.data?.total ? listPage * MATCH_PAGE_SIZE + 1 : 0;
   const lastListItem = Math.min((listPage + 1) * MATCH_PAGE_SIZE, matches.data?.total ?? 0);
+
   useEffect(() => {
     if (listPage >= listPageCount) setListPage(Math.max(0, listPageCount - 1));
   }, [listPage, listPageCount]);
+
   const clubs = useQuery({
     queryKey: ['football-clubs'],
     queryFn: async () => (await client.get<Catalog>('/cabinet/football/admin/clubs')).data,
     staleTime: Infinity,
   });
+
   async function run(action: () => Promise<unknown>, done?: () => void) {
     setBusy(true);
     setNotice('');
@@ -331,8 +404,9 @@ export default function AdminFootball() {
       setBusy(false);
     }
   }
-  const [preview, setPreview] = useState<number | null>(null);
+
   const base = '/cabinet/football/admin/matches';
+
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -366,47 +440,128 @@ export default function AdminFootball() {
       },
     );
   }
+
+  const isErrorNotice =
+    notice.includes('خطا') ||
+    notice.includes('ناموفق') ||
+    notice.includes('انجام نشد') ||
+    notice.includes('فقط');
+
   return (
-    <main dir="rtl" className="football-actions mx-auto max-w-3xl space-y-5">
-      <h1 className="text-2xl font-bold">مدیریت پیش‌بینی فوتبال</h1>
+    <main dir="rtl" className="fba-page football-actions">
+      {/* Compact Header */}
+      <header className="fba-header">
+        <div className="fba-header-main">
+          <span className="fba-header-icon" aria-hidden="true">
+            <FiAward />
+          </span>
+          <div>
+            <h1 className="fba-title">مدیریت پیش‌بینی فوتبال</h1>
+            <p className="fba-subtitle">ساخت، زمان‌بندی، ثبت نتیجه و مدیریت برندگان</p>
+          </div>
+        </div>
+        {!matches.isLoading && !matches.isError && matches.data?.total !== undefined && (
+          <span className="fba-total-badge">
+            {matches.data.total.toLocaleString('fa-IR')} مسابقه
+          </span>
+        )}
+      </header>
+
       {matches.isError && (
-        <p role="alert" className="card border-error-500/30 bg-error-500/10 p-3 text-error-300">
-          دریافت فهرست مسابقه‌ها ناموفق بود
-          {matchLoadError?.response?.data?.detail
-            ? `: ${matchLoadError.response.data.detail}`
-            : matchLoadError?.response?.status
-              ? ` (HTTP ${matchLoadError.response.status})`
-              : ''}
-          . فرم ساخت مسابقه همچنان در دسترس است.
-        </p>
+        <div role="alert" className="fba-alert is-error flex flex-wrap items-center gap-2">
+          <span className="flex-1">
+            دریافت فهرست مسابقه‌ها ناموفق بود
+            {matchLoadError?.response?.data?.detail
+              ? `: ${matchLoadError.response.data.detail}`
+              : matchLoadError?.response?.status
+                ? ` (HTTP ${matchLoadError.response.status})`
+                : ''}
+            . فرم ساخت مسابقه همچنان در دسترس است.
+          </span>
+          <button
+            type="button"
+            className="fba-btn fba-btn-sm fba-btn-danger"
+            onClick={() => void matches.refetch()}
+          >
+            <FiRefreshCw aria-hidden="true" />
+            تلاش دوباره
+          </button>
+        </div>
       )}
+
+      {/* Compact Create / Edit Match Form */}
       <form
         id="football-details"
         key={formVersion}
         onSubmit={create}
-        className="card space-y-4 p-5"
+        className={`fba-panel ${detail ? 'is-editing' : ''}`}
       >
-        <h2 className="font-bold">{detail ? 'ویرایش مشخصات مسابقه' : 'ساخت مسابقهٔ جدید'}</h2>
-        <label className="block">
-          نام مسابقه
-          <input
-            required
-            className="input"
-            name="title"
-            defaultValue={detail?.title ?? ''}
-            maxLength={256}
-            placeholder="مثلاً فینال جام حذفی"
-          />
-        </label>
+        <div className="fba-panel-head">
+          <div className="fba-panel-title-wrap">
+            <span className={`fba-panel-icon ${detail ? 'is-gold' : 'is-lime'}`} aria-hidden="true">
+              {detail ? <FiEdit2 /> : <FiPlus />}
+            </span>
+            <h2 className="fba-panel-title">
+              {detail ? `ویرایش مسابقهٔ #${detail.id}` : 'ساخت مسابقهٔ جدید'}
+            </h2>
+          </div>
+          {detail && (
+            <button
+              type="button"
+              className="fba-btn fba-btn-sm fba-btn-ghost"
+              onClick={() => {
+                setDetail(null);
+                setFormVersion((v) => v + 1);
+                setType('days');
+              }}
+            >
+              <FiX aria-hidden="true" />
+              انصراف از ویرایش
+            </button>
+          )}
+        </div>
+
+        {/* Row 1: Title + Kickoff */}
+        <div className="fba-grid-top">
+          <label className="fba-field">
+            <span className="fba-label">نام مسابقه</span>
+            <input
+              required
+              className="fba-input"
+              name="title"
+              defaultValue={detail?.title ?? ''}
+              maxLength={256}
+              placeholder="مثلاً لیگ قهرمانان اروپا"
+            />
+          </label>
+          <label className="fba-field">
+            <span className="fba-label">زمان شروع محلی</span>
+            <input
+              required
+              className="fba-input"
+              name="start"
+              defaultValue={localStart}
+              type="datetime-local"
+              dir="ltr"
+            />
+          </label>
+        </div>
+
         {clubs.isError && (
-          <p role="alert">
-            دریافت فهرست باشگاه‌ها ناموفق بود.{' '}
-            <button type="button" className="btn-ghost" onClick={() => void clubs.refetch()}>
+          <div role="alert" className="fba-alert is-error flex flex-wrap items-center gap-2">
+            <span>دریافت فهرست باشگاه‌ها ناموفق بود.</span>
+            <button
+              type="button"
+              className="fba-btn fba-btn-sm fba-btn-ghost"
+              onClick={() => void clubs.refetch()}
+            >
               تلاش مجدد
             </button>
-          </p>
+          </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
+
+        {/* Row 2: Side-by-side compact TeamPickers */}
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <TeamPicker
             side="home"
             initialName={detail?.home_team}
@@ -422,197 +577,226 @@ export default function AdminFootball() {
             catalog={clubs.data}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label>
-            زمان شروع محلی
-            <input
-              required
-              className="input"
-              name="start"
-              defaultValue={localStart}
-              type="datetime-local"
-            />
-          </label>
-          <label>
-            نوع پیش‌بینی
-            <select className="input" name="mode" defaultValue={detail?.prediction_mode ?? 'exact'}>
+
+        {/* Row 3: Mode, Prize Type, Value, Max Winners (+ conditional tariff) */}
+        <div className="fba-grid-params">
+          <label className="fba-field">
+            <span className="fba-label">نوع پیش‌بینی</span>
+            <select
+              className="fba-input"
+              name="mode"
+              defaultValue={detail?.prediction_mode ?? 'exact'}
+            >
               <option value="exact">نتیجهٔ دقیق</option>
               <option value="outcome">برد یا مساوی</option>
             </select>
           </label>
-          <label>
-            جایزه
-            <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+          <label className="fba-field">
+            <span className="fba-label">نوع جایزه</span>
+            <select className="fba-input" value={type} onChange={(e) => setType(e.target.value)}>
               <option value="days">روز اضافه</option>
               <option value="traffic">حجم اضافه</option>
               <option value="subscription">اشتراک هدیه</option>
             </select>
           </label>
+          <label className="fba-field">
+            <span className="fba-label">
+              {type === 'traffic' ? 'حجم هر برنده (گیگ)' : 'روز هر برنده'}
+            </span>
+            <input
+              required
+              className="fba-input"
+              type="number"
+              min={1}
+              max={10000}
+              name="value"
+              defaultValue={detail?.prize_value}
+              placeholder="7"
+              dir="ltr"
+            />
+          </label>
+          <label className="fba-field">
+            <span className="fba-label">حداکثر برنده</span>
+            <input
+              required
+              className="fba-input"
+              type="number"
+              min={1}
+              max={10000}
+              name="winners"
+              defaultValue={detail?.max_winners}
+              placeholder="3"
+              dir="ltr"
+            />
+          </label>
           {type === 'subscription' && (
-            <label>
-              شناسهٔ تعرفهٔ غیرروزانه
+            <label className="fba-field sm:col-span-2 lg:col-span-4">
+              <span className="fba-label">شناسهٔ تعرفهٔ غیرروزانه</span>
               <input
                 required
                 name="tariff"
                 defaultValue={detail?.gift_tariff_id ?? ''}
                 type="number"
                 min={1}
-                className="input"
+                className="fba-input"
+                dir="ltr"
               />
             </label>
           )}
-          <label>
-            {type === 'traffic' ? 'گیگابایت برای هر برنده' : 'روز برای هر برنده'}
-            <input
-              required
-              className="input"
-              type="number"
-              min={1}
-              max={10000}
-              name="value"
-              defaultValue={detail?.prize_value}
-            />
-          </label>
-          <label>
-            حداکثر تعداد برنده
-            <input
-              required
-              className="input"
-              type="number"
-              min={1}
-              max={10000}
-              name="winners"
-              defaultValue={detail?.max_winners}
-            />
-          </label>
         </div>
-        <button disabled={busy || matches.isLoading} className="btn-primary">
-          {detail ? <FiSave /> : <FiPlus />}
-          {detail ? 'ذخیرهٔ تغییرات' : 'ثبت مسابقه'}
-        </button>
-        {detail && (
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => {
-              setDetail(null);
-              setFormVersion((v) => v + 1);
-              setType('days');
-            }}
-          >
-            <FiX />
-            انصراف
+
+        {/* Row 4: Submit bar */}
+        <div className="fba-form-footer">
+          <button disabled={busy || matches.isLoading} className="fba-btn fba-btn-primary">
+            {detail ? <FiSave aria-hidden="true" /> : <FiPlus aria-hidden="true" />}
+            <span>{detail ? 'ذخیرهٔ تغییرات مسابقه' : 'ثبت مسابقه'}</span>
           </button>
-        )}
+          {notice && (
+            <p role="status" className={`fba-notice ${isErrorNotice ? 'is-error' : 'is-success'}`}>
+              {notice}
+            </p>
+          )}
+        </div>
       </form>
-      <p role="status">{notice}</p>
+
       {preview !== null && (
         <Announcement key={preview} id={preview} onClose={() => setPreview(null)} />
       )}
-      <section className="space-y-3 rounded-2xl border border-dark-700/70 bg-dark-900/50 p-4">
-        <h2 className="font-semibold">فهرست مسابقه‌ها</h2>
+
+      {/* Compact List Toolbar (State chips + Search) */}
+      <section className="fba-toolbar">
+        <div className="fba-filter-chips" role="tablist" aria-label="فیلتر وضعیت مسابقه‌ها">
+          {STATE_FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={listState === item.id}
+              className={`fba-filter-chip ${listState === item.id ? 'is-active' : ''}`}
+              onClick={() => {
+                setListState(item.id);
+                setListPage(0);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         <form
           role="search"
-          className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+          className="fba-search-form"
           onSubmit={(e) => {
             e.preventDefault();
             setSearch(searchInput.trim());
             setListPage(0);
           }}
         >
-          <input
-            type="search"
-            className="input min-w-0"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="جست‌وجوی نام مسابقه یا تیم"
-            aria-label="جست‌وجوی مسابقه‌ها"
-          />
-          <button type="submit" className="btn-secondary">
+          <div className="fba-search-wrap">
+            <FiSearch className="fba-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="fba-input fba-search-input"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="جست‌وجوی مسابقه یا تیم…"
+              aria-label="جست‌وجوی مسابقه‌ها"
+            />
+          </div>
+          <button type="submit" className="fba-btn fba-btn-sm fba-btn-secondary">
             جست‌وجو
           </button>
           {search && (
             <button
               type="button"
-              className="btn-ghost"
+              className="fba-btn fba-btn-sm fba-btn-ghost"
               onClick={() => {
                 setSearchInput('');
                 setSearch('');
                 setListPage(0);
               }}
             >
-              پاک‌کردن جست‌وجو
+              پاک
             </button>
           )}
         </form>
-        <label className="flex flex-wrap items-center gap-2 text-sm">
-          <span>وضعیت:</span>
-          <select
-            className="input min-w-40"
-            value={listState}
-            onChange={(e) => {
-              setListState(e.target.value as MatchStateFilter);
-              setListPage(0);
-            }}
-          >
-            <option value="all">همهٔ مسابقه‌ها</option>
-            <option value="open">پیش‌بینی باز</option>
-            <option value="closed">پیش‌بینی بسته</option>
-            <option value="drawn">قرعه‌کشی‌شده</option>
-            <option value="void">لغوشده</option>
-            <option value="archived">بایگانی‌شده</option>
-          </select>
-        </label>
-        {!matches.isLoading && !matches.isError && matches.data?.total !== undefined && (
-          <p className="text-xs text-dark-400">
-            نمایش {firstListItem.toLocaleString('fa-IR')} تا {lastListItem.toLocaleString('fa-IR')}{' '}
-            از {matches.data.total.toLocaleString('fa-IR')} مسابقه
-          </p>
-        )}
       </section>
-      {matches.isLoading && (
-        <p className="text-center text-sm text-dark-400">در حال دریافت مسابقه‌ها…</p>
+
+      {!matches.isLoading && !matches.isError && matches.data?.total !== undefined && (
+        <p className="fba-range-note">
+          نمایش {firstListItem.toLocaleString('fa-IR')} تا {lastListItem.toLocaleString('fa-IR')} از{' '}
+          {matches.data.total.toLocaleString('fa-IR')} مسابقه
+        </p>
       )}
-      {matches.data?.items.map((m) => {
-        const url = `${base}/${m.id}`;
-        const statusText =
-          m.status === 'void'
-            ? 'لغوشده'
-            : m.status === 'drawn'
-              ? 'قرعه‌کشی شده'
-              : m.can_predict
-                ? 'ثبت پیش‌بینی باز است'
-                : 'ثبت پیش‌بینی بسته است';
-        return (
-          <div key={m.id} className="space-y-2">
-            <h2 className="text-center text-base font-bold text-dark-50 sm:text-lg light:text-champagne-900">
-              {m.title || `مسابقهٔ ${m.id}`}
-            </h2>
-            <article className="relative space-y-4 overflow-hidden rounded-2xl border border-dark-700/80 bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 p-5 shadow-xl shadow-black/20 light:border-champagne-300/60 light:from-champagne-100/70 light:via-champagne-100/70 light:to-champagne-200/50 light:shadow-champagne-950/5">
-              <FootballScoreboard
-                match={m}
-                form={m.status === 'open' ? `football-result-${m.id}` : undefined}
-              />
-              <div className="flex justify-center">
-                <button type="button" className="btn-secondary" onClick={() => setPreview(m.id)}>
-                  📣 اعلان مسابقه
-                </button>
-              </div>
-              <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-sm text-dark-300 light:text-champagne-800">
-                <span>{m.participant_count?.toLocaleString('fa-IR') ?? '—'} شرکت‌کننده</span>
-                <span>وضعیت: {statusText}</span>
-              </div>
-              {m.status === 'drawn' && (
-                <div className="space-y-2 border-t border-dark-700 pt-3">
-                  <p className="text-center text-sm text-dark-300 light:text-champagne-800">
-                    برندگان: {(m.winner_count ?? 0).toLocaleString('fa-IR')} نفر
-                  </p>
-                  <WinnerDisclosure match={m} />
+
+      {matches.isLoading && (
+        <div className="fba-empty-state">
+          <span className="fb-inline-spinner" aria-hidden="true" />
+          <span>در حال دریافت مسابقه‌ها…</span>
+        </div>
+      )}
+
+      {/* Match Cards Grid */}
+      <div className="fba-matches-list">
+        {matches.data?.items.map((m) => {
+          const url = `${base}/${m.id}`;
+          const statusMeta =
+            m.status === 'void'
+              ? { text: 'لغوشده', tone: 'void' }
+              : m.status === 'drawn'
+                ? { text: 'قرعه‌کشی شده', tone: 'drawn' }
+                : m.can_predict
+                  ? { text: 'پیش‌بینی باز', tone: 'open' }
+                  : { text: 'پیش‌بینی بسته', tone: 'closed' };
+
+          return (
+            <article key={m.id} className={`fba-match-card ${m.archived ? 'is-archived' : ''}`}>
+              {/* Card Header: Title + Status + Compact Meta Chips */}
+              <div className="fba-match-head">
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="fba-match-id">#{m.id.toLocaleString('fa-IR')}</span>
+                  <h3 className="truncate text-sm font-bold text-slate-100 light:text-slate-900">
+                    {m.title || `مسابقهٔ ${m.id}`}
+                  </h3>
                 </div>
-              )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`fba-status-pill is-${statusMeta.tone}`}>{statusMeta.text}</span>
+                  {m.archived && <span className="fba-status-pill is-archived">مخفی از کاربر</span>}
+                </div>
+              </div>
+
+              <div className="fba-match-meta">
+                <span className="fba-meta-chip">
+                  <FiUsers aria-hidden="true" />
+                  {(m.participant_count ?? 0).toLocaleString('fa-IR')} نفر
+                </span>
+                <span className="fba-meta-chip">
+                  <FiTag aria-hidden="true" />
+                  {m.prediction_mode === 'exact' ? 'نتیجه دقیق' : 'برد یا مساوی'}
+                </span>
+                <span className="fba-meta-chip is-gold">
+                  <FiAward aria-hidden="true" />
+                  {formatPrizeShort(m)} × {m.max_winners.toLocaleString('fa-IR')} برنده
+                </span>
+                {m.status === 'drawn' && (
+                  <span className="fba-meta-chip is-lime">
+                    برندگان: {(m.winner_count ?? 0).toLocaleString('fa-IR')} نفر
+                  </span>
+                )}
+              </div>
+
+              {/* Embedded Scoreboard (default variant preserved untouched) */}
+              <div className="fba-board-wrap">
+                <FootballScoreboard
+                  match={m}
+                  form={m.status === 'open' ? `football-result-${m.id}` : undefined}
+                />
+              </div>
+
+              {/* Inline Rename Form */}
               {editing === m.id && (
                 <form
-                  className="space-y-2"
+                  className="fba-rename-form"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const title = new FormData(e.currentTarget).get('title');
@@ -622,83 +806,35 @@ export default function AdminFootball() {
                     );
                   }}
                 >
-                  <label>
-                    نام مسابقه
-                    <input
-                      className="input"
-                      required
-                      name="title"
-                      maxLength={256}
-                      defaultValue={m.title ?? ''}
-                    />
-                  </label>
-                  <button className="btn-primary" disabled={busy}>
-                    <FiSave />
-                    ذخیرهٔ نام
+                  <input
+                    className="fba-input min-w-0 flex-1"
+                    required
+                    name="title"
+                    maxLength={256}
+                    aria-label="نام مسابقه"
+                    defaultValue={m.title ?? ''}
+                  />
+                  <button className="fba-btn fba-btn-sm fba-btn-primary" disabled={busy}>
+                    <FiSave aria-hidden="true" />
+                    ذخیره
                   </button>
-                  <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>
-                    <FiX />
+                  <button
+                    type="button"
+                    className="fba-btn fba-btn-sm fba-btn-ghost"
+                    onClick={() => setEditing(null)}
+                  >
+                    <FiX aria-hidden="true" />
                     انصراف
                   </button>
                 </form>
               )}
-              {m.status === 'open' && (
-                <>
-                  <details>
-                    <summary className="cursor-pointer py-2 text-sm text-accent-400">
-                      مدیریت مسابقه
-                    </summary>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className="btn-secondary"
-                        disabled={busy}
-                        onClick={() => setEditing(m.id)}
-                      >
-                        <FiEdit2 />
-                        ویرایش نام
-                      </button>
-                      {m.can_predict && (
-                        <button
-                          className="btn-secondary"
-                          disabled={busy}
-                          onClick={() => {
-                            setDetail(m);
-                            setType(m.prize_type);
-                            setFormVersion((v) => v + 1);
-                            document.getElementById('football-details')?.scrollIntoView();
-                          }}
-                        >
-                          <FiEdit2 />
-                          ویرایش مشخصات
-                        </button>
-                      )}
-                      <button
-                        className="btn-secondary"
-                        disabled={busy || !m.can_predict}
-                        onClick={async () => {
-                          if (await confirm('ثبت و ویرایش پیش‌بینی‌ها بسته شود؟'))
-                            void run(() => client.post(`${url}/close`));
-                        }}
-                      >
-                        <FiLock />
-                        بستن پیش‌بینی
-                      </button>
-                      <button
-                        className="btn-danger"
-                        disabled={busy}
-                        onClick={async () => {
-                          if (await confirm('مسابقه بدون قرعه‌کشی لغو شود؟'))
-                            void run(() => client.post(`${url}/void`));
-                        }}
-                      >
-                        <FiSlash />
-                        لغو مسابقه
-                      </button>
-                    </div>
-                  </details>
+
+              {/* Organized Single-Row Action Bar */}
+              <div className="fba-match-actions">
+                {m.status === 'open' && (
                   <form
                     id={`football-result-${m.id}`}
-                    className="grid grid-cols-2 gap-3 border-t border-dark-700 pt-4"
+                    className="contents"
                     onSubmit={async (e) => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
@@ -716,72 +852,147 @@ export default function AdminFootball() {
                     }}
                   >
                     <button
-                      className="btn-primary justify-self-start col-span-2"
+                      className="fba-btn fba-btn-sm fba-btn-primary"
                       disabled={busy || Date.parse(m.starts_at) > Date.now()}
                     >
-                      <FiAward />
+                      <FiAward aria-hidden="true" />
                       ثبت نتیجه و قرعه‌کشی
                     </button>
                   </form>
-                </>
-              )}
-              {m.archived && (
-                <p className="text-sm text-dark-400">این مسابقه از فهرست کاربران مخفی است.</p>
-              )}
-              <button
-                className={m.archived ? 'btn-secondary' : 'btn-ghost'}
-                disabled={busy}
-                onClick={async () => {
-                  const message = m.archived
-                    ? 'این مسابقه دوباره در فهرست کاربران نمایش داده شود؟'
-                    : m.status === 'drawn'
-                      ? 'مسابقه از کاربران مخفی می‌شود. نتیجه، سوابق برندگان و جایزه‌ها حفظ می‌شوند.'
-                      : 'مسابقه لغو و از فهرست کاربران مخفی شود؟ شرکت‌کنندگان پیام لغو دریافت می‌کنند.';
-                  if (await confirm(message))
-                    void run(() =>
-                      m.archived
-                        ? client.patch(`${url}/visibility`, { visible: true })
-                        : client.delete(url),
-                    );
-                }}
-              >
-                {m.archived ? <FiEye /> : <FiEyeOff />}
-                {m.archived ? 'نمایش برای کاربران' : 'مخفی‌کردن از کاربران'}
-              </button>
+                )}
+
+                <button
+                  type="button"
+                  className="fba-btn fba-btn-sm fba-btn-secondary"
+                  onClick={() => setPreview(m.id)}
+                >
+                  <FiBell aria-hidden="true" />
+                  اعلان
+                </button>
+
+                {m.status === 'open' && (
+                  <>
+                    <button
+                      type="button"
+                      className="fba-btn fba-btn-sm fba-btn-ghost"
+                      disabled={busy}
+                      onClick={() => setEditing(m.id)}
+                    >
+                      <FiEdit2 aria-hidden="true" />
+                      نام
+                    </button>
+                    {m.can_predict && (
+                      <button
+                        type="button"
+                        className="fba-btn fba-btn-sm fba-btn-ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          setDetail(m);
+                          setType(m.prize_type);
+                          setFormVersion((v) => v + 1);
+                          document
+                            .getElementById('football-details')
+                            ?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                      >
+                        <FiEdit2 aria-hidden="true" />
+                        ویرایش
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="fba-btn fba-btn-sm fba-btn-warn"
+                      disabled={busy || !m.can_predict}
+                      onClick={async () => {
+                        if (await confirm('ثبت و ویرایش پیش‌بینی‌ها بسته شود؟'))
+                          void run(() => client.post(`${url}/close`));
+                      }}
+                    >
+                      <FiLock aria-hidden="true" />
+                      بستن
+                    </button>
+                    <button
+                      type="button"
+                      className="fba-btn fba-btn-sm fba-btn-danger"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await confirm('مسابقه بدون قرعه‌کشی لغو شود؟'))
+                          void run(() => client.post(`${url}/void`));
+                      }}
+                    >
+                      <FiSlash aria-hidden="true" />
+                      لغو
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  className={`fba-btn fba-btn-sm ms-auto ${m.archived ? 'fba-btn-secondary' : 'fba-btn-ghost'}`}
+                  disabled={busy}
+                  onClick={async () => {
+                    const message = m.archived
+                      ? 'این مسابقه دوباره در فهرست کاربران نمایش داده شود؟'
+                      : m.status === 'drawn'
+                        ? 'مسابقه از کاربران مخفی می‌شود. نتیجه، سوابق برندگان و جایزه‌ها حفظ می‌شوند.'
+                        : 'مسابقه لغو و از فهرست کاربران مخفی شود؟ شرکت‌کنندگان پیام لغو دریافت می‌کنند.';
+                    if (await confirm(message))
+                      void run(() =>
+                        m.archived
+                          ? client.patch(`${url}/visibility`, { visible: true })
+                          : client.delete(url),
+                      );
+                  }}
+                >
+                  {m.archived ? <FiEye aria-hidden="true" /> : <FiEyeOff aria-hidden="true" />}
+                  {m.archived ? 'نمایش برای کاربران' : 'مخفی‌کردن'}
+                </button>
+              </div>
+
+              {m.status === 'drawn' && <WinnerDisclosure match={m} />}
             </article>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+
       {!matches.isLoading && !matches.isError && matches.data?.items.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-dark-700 bg-dark-900/60 p-6 text-center text-dark-400">
+        <div className="fba-empty-state">
           {search
             ? 'مسابقه‌ای با این جست‌وجو و وضعیت پیدا نشد.'
             : listState === 'all'
               ? 'هنوز مسابقه‌ای ساخته نشده است.'
               : 'مسابقه‌ای با این وضعیت پیدا نشد.'}
-        </p>
+        </div>
       )}
+
       {!matches.isLoading && !matches.isError && (matches.data?.total ?? 0) > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dark-700/60 px-3 py-2 text-sm">
-          <button
-            type="button"
-            className="btn-secondary !px-3 !py-1"
-            disabled={listPage === 0}
-            onClick={() => setListPage((value) => Math.max(0, value - 1))}
-          >
-            قبلی
-          </button>
-          <span className="text-dark-400">
-            صفحه {(listPage + 1).toLocaleString('fa-IR')} از {listPageCount.toLocaleString('fa-IR')}
+        <div className="fb-pagination">
+          <span className="fb-pagination-info">
+            نمایش {firstListItem.toLocaleString('fa-IR')} تا {lastListItem.toLocaleString('fa-IR')}{' '}
+            از {(matches.data?.total ?? 0).toLocaleString('fa-IR')}
           </span>
-          <button
-            type="button"
-            className="btn-secondary !px-3 !py-1"
-            disabled={listPage + 1 >= listPageCount}
-            onClick={() => setListPage((value) => Math.min(listPageCount - 1, value + 1))}
-          >
-            بعدی
-          </button>
+          <div className="fb-pagination-actions">
+            <button
+              type="button"
+              className="fb-page-btn"
+              disabled={listPage === 0}
+              onClick={() => setListPage((value) => Math.max(0, value - 1))}
+            >
+              قبلی
+            </button>
+            <span className="fb-pagination-info">
+              صفحه {(listPage + 1).toLocaleString('fa-IR')} از{' '}
+              {listPageCount.toLocaleString('fa-IR')}
+            </span>
+            <button
+              type="button"
+              className="fb-page-btn"
+              disabled={listPage + 1 >= listPageCount}
+              onClick={() => setListPage((value) => Math.min(listPageCount - 1, value + 1))}
+            >
+              بعدی
+            </button>
+          </div>
         </div>
       )}
     </main>
